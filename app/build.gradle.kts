@@ -24,21 +24,22 @@ android {
     }
 
     signingConfigs {
-        val ksPath = System.getenv("KEYSTORE_PATH") ?: providers.gradleProperty("keystorePath").orNull
-        if (!ksPath.isNullOrBlank()) {
-            create("release") {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: providers.gradleProperty("keystorePassword").orNull
-                keyAlias = System.getenv("KEY_ALIAS") ?: providers.gradleProperty("keyAlias").orNull
-                keyPassword = System.getenv("KEY_PASSWORD") ?: providers.gradleProperty("keyPassword").orNull
-            }
+        create("shared") {
+            val ksPath = System.getenv("KEYSTORE_PATH") ?: providers.gradleProperty("keystorePath").orNull
+            storeFile = if (!ksPath.isNullOrBlank()) file(ksPath) else file("shelfcurl.keystore")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: providers.gradleProperty("keystorePassword").orNull ?: "shelfcurl123"
+            keyAlias = System.getenv("KEY_ALIAS") ?: providers.gradleProperty("keyAlias").orNull ?: "shelfcurl"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: providers.gradleProperty("keyPassword").orNull ?: "shelfcurl123"
         }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("shared")
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release")
+            signingConfig = signingConfigs.getByName("shared")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
