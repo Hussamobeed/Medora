@@ -1,9 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.ShelfCurlPDF" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#6E3B1B</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorOnPrimary">@color/brand_on_primary</item>
         <item name="android:statusBarColor">#161616</item>
         <item name="android:navigationBarColor">#161616</item>
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="fontFamily">@font/cairo</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.ShelfCurlPDF.AlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.ShelfCurlPDF.AlertDialog</item>
+    </style>
+
+    <style name="ThemeOverlay.ShelfCurlPDF.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="fontFamily">@font/cairo</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.ShelfCurlPDF.DialogButton.Positive</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.ShelfCurlPDF.DialogButton.Negative</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.ShelfCurlPDF.DialogButton.Neutral</item>
+    </style>
+
+    <style name="Widget.ShelfCurlPDF.DialogButton.Positive" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/dialog_btn_positive</item>
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="fontFamily">@font/cairo</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="Widget.ShelfCurlPDF.DialogButton.Negative" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/dialog_btn_negative</item>
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="fontFamily">@font/cairo</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="Widget.ShelfCurlPDF.DialogButton.Neutral" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/dialog_btn_neutral</item>
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="fontFamily">@font/cairo</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
     </style>
 </resources>

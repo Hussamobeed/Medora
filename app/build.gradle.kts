@@ -30,6 +30,9 @@ android {
             storePassword = System.getenv("KEYSTORE_PASSWORD") ?: providers.gradleProperty("keystorePassword").orNull ?: "shelfcurl123"
             keyAlias = System.getenv("KEY_ALIAS") ?: providers.gradleProperty("keyAlias").orNull ?: "shelfcurl"
             keyPassword = System.getenv("KEY_PASSWORD") ?: providers.gradleProperty("keyPassword").orNull ?: "shelfcurl123"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 

@@ -218,7 +218,19 @@ class GitHubUpdateManager(private val context: Context) {
     private fun openWithRedirects(initialUrl: String, maxRedirects: Int = 8): HttpURLConnection {
         var currentUrl = initialUrl
         repeat(maxRedirects) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                throw SecurityException("Only HTTPS update URLs are allowed")
+            }
+            val parsed = URL(currentUrl)
+            val host = parsed.host.lowercase()
+            val isAllowedHost = host == "github.com" ||
+                host.endsWith(".github.com") ||
+                host == "githubusercontent.com" ||
+                host.endsWith(".githubusercontent.com")
+            if (!isAllowedHost) {
+                throw SecurityException("Untrusted update host: $host")
+            }
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000
@@ -231,7 +243,7 @@ class GitHubUpdateManager(private val context: Context) {
                 if (location.isNullOrBlank()) {
                     throw IllegalStateException("Redirect $code without Location header")
                 }
-                currentUrl = URL(URL(currentUrl), location).toString()
+                currentUrl = URL(parsed, location).toString()
             } else {
                 return conn
             }

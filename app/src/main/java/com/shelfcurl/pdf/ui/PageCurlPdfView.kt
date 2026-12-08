@@ -23,7 +23,6 @@ import com.shelfcurl.pdf.model.HighlightItem
 import com.shelfcurl.pdf.model.NormalizedRect
 import com.shelfcurl.pdf.model.PdfWord
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -70,24 +69,35 @@ class PageCurlPdfView @JvmOverloads constructor(
     // Page-curl animation state
     private var isCurling = false
     private var curlDirection = 0 // +1 = next page, -1 = prev page
-    private var curlProgress = 0f // 0f = flat, 1f = fully turned
-    private var curlTouchY = 0f
+    private var curlFromTop = false
+    private var curlFingerX = 0f
+    private var curlFingerY = 0f
+    private var animStartX = 0f
+    private var animStartY = 0f
+    private var animEndX = 0f
+    private var animEndY = 0f
+    private var curlProgress = 0f // 0f = start, 1f = end
     private var curlAnimator: ValueAnimator? = null
     private var dragStartX = 0f
+    private var dragStartY = 0f
     private var isDraggingCurl = false
 
     private val pageRect = RectF()
     private val mirrorMatrix = Matrix()
+    private val matrixValues = FloatArray(9)
+    private val keepHalfPath = Path()
+    private val peelHalfPath = Path()
+    private val reflectedPagePath = Path()
 
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val flapShadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val spineEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(45, 0, 0, 0)
+        color = Color.argb(55, 60, 45, 30)
         strokeWidth = 2f
         style = Paint.Style.STROKE
     }
-    private val backPageTintPaint = Paint().apply { color = Color.argb(185, 248, 245, 238) }
+    private val backPageTintPaint = Paint().apply { color = Color.argb(200, 248, 245, 238) }
     private val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, 37, 99, 235) }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2563EB") }
@@ -226,7 +236,9 @@ class PageCurlPdfView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 draggingHandle = hitTestHandle(event.x, event.y)
                 dragStartX = event.x
-                curlTouchY = event.y
+                dragStartY = event.y
+                curlFingerX = event.x
+                curlFingerY = event.y
                 isDraggingCurl = false
                 if (draggingHandle != 0) return true
             }
@@ -248,7 +260,7 @@ class PageCurlPdfView @JvmOverloads constructor(
 
                 if (zoomScale <= 1.05f && !hasSelection() && !isCurling) {
                     val dx = event.x - dragStartX
-                    if (!isDraggingCurl && abs(dx) > 24f) {
+                    if (!isDraggingCurl && abs(dx) > 20f) {
                         val candidateDir = if (dx < 0) {
                             if (rtlReading) -1 else 1
                         } else {
@@ -257,15 +269,15 @@ class PageCurlPdfView @JvmOverloads constructor(
                         if (canTurn(candidateDir)) {
                             isDraggingCurl = true
                             curlDirection = candidateDir
+                            val topThreshold = pageRect.top + pageRect.height() * 0.25f
+                            curlFromTop = dragStartY < topThreshold
                             isCurling = true
                         }
                     }
                 }
 
                 if (isDraggingCurl) {
-                    curlTouchY = event.y
-                    val dx = abs(event.x - dragStartX)
-                    curlProgress = (dx / (width * 0.85f)).coerceIn(0.01f, 1f)
+                    updateFingerCurlPosition(event.x, event.y)
                     invalidate()
                     return true
                 }
@@ -279,7 +291,8 @@ class PageCurlPdfView @JvmOverloads constructor(
                 }
                 if (isDraggingCurl) {
                     isDraggingCurl = false
-                    val complete = curlProgress > 0.22f
+                    val movedDist = abs(curlFingerX - cornerX())
+                    val complete = movedDist > pageRect.width() * 0.24f
                     finishCurlAnimation(complete)
                     return true
                 }
@@ -289,16 +302,60 @@ class PageCurlPdfView @JvmOverloads constructor(
         return gestureDetector.onTouchEvent(event) || true
     }
 
-    fun animatePageTurn(delta: Int, touchY: Float = height * 0.65f) {
+    private fun cornerX(): Float = if (curlDirection > 0) pageRect.right else pageRect.left
+
+    private fun cornerY(): Float = if (curlFromTop) pageRect.top else pageRect.bottom
+
+    private fun updateFingerCurlPosition(touchX: Float, touchY: Float) {
+        val cx = cornerX()
+        val cy = cornerY()
+        val w = pageRect.width().coerceAtLeast(1f)
+        val h = pageRect.height().coerceAtLeast(1f)
+
+        val dragDx = touchX - dragStartX
+        val dragDy = touchY - dragStartY
+        val defaultLiftY = if (curlFromTop) h * 0.08f else -h * 0.08f
+
+        var ax = cx + dragDx * 1.15f
+        var ay = cy + defaultLiftY + dragDy * 0.85f
+
+        // Constrain to spine radius so the paper sheet never stretches unnaturally
+        val spineX = if (curlDirection > 0) pageRect.left else pageRect.right
+        val vx = ax - spineX
+        val vy = ay - cy
+        val distFromSpine = hypot(vx, vy)
+        if (distFromSpine > w) {
+            val scale = w / distFromSpine
+            ax = spineX + vx * scale
+            ay = cy + vy * scale
+        }
+
+        ay = if (curlFromTop) {
+            ay.coerceIn(pageRect.top + 8f, pageRect.bottom - h * 0.18f)
+        } else {
+            ay.coerceIn(pageRect.top + h * 0.18f, pageRect.bottom - 8f)
+        }
+
+        curlFingerX = ax
+        curlFingerY = ay
+    }
+
+    fun animatePageTurn(delta: Int, touchY: Float = height * 0.75f) {
         if (isCurling || !canTurn(delta)) return
         if (!usePageCurl) {
             promoteBitmapImmediately(delta)
             listener?.onPageTurnRequested(delta)
             return
         }
+        currentBitmap?.let { computePageRect(it) }
         curlDirection = delta
-        curlTouchY = touchY
-        curlProgress = 0.02f
+        curlFromTop = touchY < pageRect.top + pageRect.height() * 0.25f
+        val cx = cornerX()
+        val cy = cornerY()
+        val h = pageRect.height().coerceAtLeast(1f)
+        val dirSign = if (delta > 0) -1f else 1f
+        curlFingerX = cx + dirSign * 18f
+        curlFingerY = cy + if (curlFromTop) h * 0.08f else -h * 0.08f
         isCurling = true
         finishCurlAnimation(complete = true)
     }
@@ -324,15 +381,37 @@ class PageCurlPdfView @JvmOverloads constructor(
 
     private fun finishCurlAnimation(complete: Boolean) {
         curlAnimator?.cancel()
-        val target = if (complete) 1f else 0f
-        val remaining = abs(target - curlProgress)
-        val durationMs = (320L * remaining).toLong().coerceIn(140L, 320L)
+        val cx = cornerX()
+        val cy = cornerY()
+        val w = pageRect.width().coerceAtLeast(1f)
+        val h = pageRect.height().coerceAtLeast(1f)
+        val dirSign = if (curlDirection > 0) -1f else 1f
 
-        curlAnimator = ValueAnimator.ofFloat(curlProgress, target).apply {
+        animStartX = curlFingerX
+        animStartY = curlFingerY
+        if (complete) {
+            // Sweep corner cleanly past the spine so 100% of the page peels away
+            animEndX = cx + dirSign * (w * 2.35f + h * 0.45f)
+            animEndY = cy + if (curlFromTop) h * 0.14f else -h * 0.14f
+        } else {
+            animEndX = cx + dirSign * 4f
+            animEndY = cy + if (curlFromTop) 4f else -4f
+        }
+
+        val travelDist = hypot(animEndX - animStartX, animEndY - animStartY)
+        val durationMs = (travelDist / w.coerceAtLeast(1f) * 210L).toLong().coerceIn(180L, 380L)
+
+        curlProgress = 0f
+        curlAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
-            interpolator = DecelerateInterpolator(1.4f)
+            interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener { anim ->
-                curlProgress = anim.animatedValue as Float
+                val t = anim.animatedValue as Float
+                curlProgress = t
+                val arc = sin(t * Math.PI).toFloat() * (h * 0.06f)
+                val arcY = if (curlFromTop) arc else -arc
+                curlFingerX = animStartX + (animEndX - animStartX) * t
+                curlFingerY = animStartY + (animEndY - animStartY) * t + arcY
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -341,7 +420,6 @@ class PageCurlPdfView @JvmOverloads constructor(
                     isCurling = false
                     curlProgress = 0f
                     if (complete) {
-                        // Promote immediately on UI thread to avoid any flicker/jitter
                         promoteBitmapImmediately(dir)
                         listener?.onPageTurnRequested(dir)
                     } else {
@@ -377,135 +455,125 @@ class PageCurlPdfView @JvmOverloads constructor(
             canvas.drawColor(Color.parseColor("#F2EFE9"))
         }
 
-        val w = pageRect.width()
-        val p = curlProgress.coerceIn(0f, 1f)
+        val cx = cornerX()
+        val cy = cornerY()
+        val ax = curlFingerX
+        val ay = curlFingerY
 
-        // Smooth cylindrical fold line that sweeps cleanly across the page
-        val foldX = if (curlDirection > 0) {
-            pageRect.right - w * p * 1.15f
-        } else {
-            pageRect.left + w * p * 1.15f
+        val dx = cx - ax
+        val dy = cy - ay
+        val dist = hypot(dx, dy)
+        if (dist < 4f) {
+            canvas.drawBitmap(frontBmp, null, pageRect, bitmapPaint)
+            drawHighlights(canvas)
+            return
         }
 
-        // Strong diagonal corner-lift angle (bottom corner by default, or top corner if touched in upper half)
-        val cornerSign = if (curlTouchY < pageRect.centerY()) -1f else 1f
-        val distFromCenter = abs(curlTouchY - pageRect.centerY()) / pageRect.height().coerceAtLeast(1f)
-        val tiltMagnitude = (w * (0.34f + distFromCenter * 0.22f)) * (0.45f + 0.55f * sin(p * Math.PI * 0.85f).toFloat())
-        val tilt = cornerSign * tiltMagnitude
+        // Exact perpendicular bisector L_fold of segment A -> C
+        val mx = (ax + cx) * 0.5f
+        val my = (ay + cy) * 0.5f
+        val nx = dx / dist
+        val ny = dy / dist
+        val tx = -ny
+        val ty = nx
 
-        val topX = if (curlDirection > 0) foldX + tilt else foldX - tilt
-        val botX = if (curlDirection > 0) foldX - tilt else foldX + tilt
+        val extent = max(width, height).toFloat() * 4f
+        val p1x = mx - tx * extent
+        val p1y = my - ty * extent
+        val p2x = mx + tx * extent
+        val p2y = my + ty * extent
 
+        keepHalfPath.reset()
+        keepHalfPath.moveTo(p1x, p1y)
+        keepHalfPath.lineTo(p2x, p2y)
+        keepHalfPath.lineTo(p2x - nx * extent, p2y - ny * extent)
+        keepHalfPath.lineTo(p1x - nx * extent, p1y - ny * extent)
+        keepHalfPath.close()
+
+        peelHalfPath.reset()
+        peelHalfPath.moveTo(p1x, p1y)
+        peelHalfPath.lineTo(p2x, p2y)
+        peelHalfPath.lineTo(p2x + nx * extent, p2y + ny * extent)
+        peelHalfPath.lineTo(p1x + nx * extent, p1y + ny * extent)
+        peelHalfPath.close()
+
+        // 1. Cast soft perpendicular drop shadow onto the revealed underlying page (+n side)
+        val shadowW = (dist * 0.22f).coerceIn(24f, 96f)
+        shadowPaint.shader = LinearGradient(
+            mx, my, mx + nx * shadowW, my + ny * shadowW,
+            intArrayOf(Color.argb(135, 0, 0, 0), Color.argb(45, 0, 0, 0), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.35f, 1f),
+            Shader.TileMode.CLAMP
+        )
         canvas.save()
         canvas.clipRect(pageRect)
-
-        // 1. Draw remaining flat portion of the current page
-        val frontPath = Path().apply {
-            if (curlDirection > 0) {
-                moveTo(pageRect.left, pageRect.top)
-                lineTo(topX, pageRect.top)
-                lineTo(botX, pageRect.bottom)
-                lineTo(pageRect.left, pageRect.bottom)
-            } else {
-                moveTo(topX, pageRect.top)
-                lineTo(pageRect.right, pageRect.top)
-                lineTo(pageRect.right, pageRect.bottom)
-                lineTo(botX, pageRect.bottom)
-            }
-            close()
-        }
-
-        canvas.save()
-        canvas.clipPath(frontPath)
-        canvas.drawBitmap(frontBmp, null, pageRect, bitmapPaint)
-        drawHighlights(canvas)
+        canvas.clipPath(peelHalfPath)
+        canvas.drawPaint(shadowPaint)
         canvas.restore()
 
-        // 2. Soft drop shadow cast by the lifted curl onto the underlying page
-        val shadowWidth = (56f * sin(p * Math.PI).toFloat()).coerceAtLeast(18f)
-        val midFoldX = (topX + botX) * 0.5f
-        shadowPaint.shader = if (curlDirection > 0) {
-            LinearGradient(
-                midFoldX, 0f, midFoldX + shadowWidth, 0f,
-                Color.argb(115, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP
-            )
-        } else {
-            LinearGradient(
-                midFoldX - shadowWidth, 0f, midFoldX, 0f,
-                Color.TRANSPARENT, Color.argb(115, 0, 0, 0), Shader.TileMode.CLAMP
-            )
-        }
-        val shadowPath = Path().apply {
-            if (curlDirection > 0) {
-                moveTo(topX, pageRect.top)
-                lineTo(topX + shadowWidth, pageRect.top)
-                lineTo(botX + shadowWidth, pageRect.bottom)
-                lineTo(botX, pageRect.bottom)
-            } else {
-                moveTo(topX - shadowWidth, pageRect.top)
-                lineTo(topX, pageRect.top)
-                lineTo(botX, pageRect.bottom)
-                lineTo(botX - shadowWidth, pageRect.bottom)
-            }
-            close()
-        }
-        canvas.drawPath(shadowPath, shadowPaint)
+        // 2. Draw remaining flat front page + subtle under-flap shadow (-n side)
+        val underShadowW = (dist * 0.14f).coerceIn(14f, 48f)
+        canvas.save()
+        canvas.clipRect(pageRect)
+        canvas.clipPath(keepHalfPath)
+        canvas.drawBitmap(frontBmp, null, pageRect, bitmapPaint)
+        drawHighlights(canvas)
+        shadowPaint.shader = LinearGradient(
+            mx, my, mx - nx * underShadowW, my - ny * underShadowW,
+            Color.argb(65, 0, 0, 0),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPaint(shadowPaint)
+        canvas.restore()
 
-        // 3. Curled back-of-page flap with true mirrored page content + cylindrical shading
-        val flapWidth = (w * p * 0.45f * (1f - p * 0.35f)).coerceAtLeast(14f)
-        val flapPath = Path().apply {
-            if (curlDirection > 0) {
-                moveTo(topX, pageRect.top)
-                lineTo(topX - flapWidth, pageRect.top)
-                lineTo(botX - flapWidth, pageRect.bottom)
-                lineTo(botX, pageRect.bottom)
-            } else {
-                moveTo(topX, pageRect.top)
-                lineTo(topX + flapWidth, pageRect.top)
-                lineTo(botX + flapWidth, pageRect.bottom)
-                lineTo(botX, pageRect.bottom)
-            }
-            close()
-        }
+        // 3. Exact affine reflection matrix across L_fold for the turned-over back-of-page flap
+        val c = nx * mx + ny * my
+        matrixValues[0] = 1f - 2f * nx * nx
+        matrixValues[1] = -2f * nx * ny
+        matrixValues[2] = 2f * nx * c
+        matrixValues[3] = -2f * nx * ny
+        matrixValues[4] = 1f - 2f * ny * ny
+        matrixValues[5] = 2f * ny * c
+        matrixValues[6] = 0f
+        matrixValues[7] = 0f
+        matrixValues[8] = 1f
+        mirrorMatrix.setValues(matrixValues)
+
+        reflectedPagePath.reset()
+        reflectedPagePath.addRect(pageRect, Path.Direction.CW)
+        reflectedPagePath.transform(mirrorMatrix)
 
         canvas.save()
-        canvas.clipPath(flapPath)
+        canvas.clipPath(keepHalfPath)
+        canvas.clipPath(reflectedPagePath)
 
-        // Mirror the turning page across the fold line
-        val foldAngleDeg = Math.toDegrees(atan2((botX - topX).toDouble(), pageRect.height().toDouble())).toFloat()
-        mirrorMatrix.reset()
-        mirrorMatrix.setScale(-1f, 1f, midFoldX, pageRect.centerY())
-        if (abs(foldAngleDeg) > 0.1f) {
-            mirrorMatrix.postRotate(-foldAngleDeg * 2f, midFoldX, pageRect.centerY())
-        }
+        canvas.save()
         canvas.concat(mirrorMatrix)
         canvas.drawBitmap(frontBmp, null, pageRect, bitmapPaint)
         canvas.restore()
 
-        // Translucent paper-back tint + cylindrical highlight/shadow on the flap
-        canvas.save()
-        canvas.clipPath(flapPath)
-        canvas.drawPath(flapPath, backPageTintPaint)
-        flapShadePaint.shader = if (curlDirection > 0) {
-            LinearGradient(
-                midFoldX - flapWidth, 0f, midFoldX, 0f,
-                intArrayOf(Color.argb(75, 0, 0, 0), Color.argb(35, 255, 255, 255), Color.argb(60, 0, 0, 0)),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        } else {
-            LinearGradient(
-                midFoldX, 0f, midFoldX + flapWidth, 0f,
-                intArrayOf(Color.argb(60, 0, 0, 0), Color.argb(35, 255, 255, 255), Color.argb(75, 0, 0, 0)),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawPath(flapPath, flapShadePaint)
+        // Warm translucent paper-back veil & perpendicular cylindrical 3D shading (-n side)
+        canvas.drawPaint(backPageTintPaint)
+        val curlRadius = (dist * 0.5f).coerceAtLeast(24f)
+        flapShadePaint.shader = LinearGradient(
+            mx, my, mx - nx * curlRadius, my - ny * curlRadius,
+            intArrayOf(
+                Color.argb(75, 0, 0, 0),
+                Color.argb(55, 255, 255, 255),
+                Color.argb(10, 255, 255, 255),
+                Color.argb(45, 0, 0, 0)
+            ),
+            floatArrayOf(0f, 0.22f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPaint(flapShadePaint)
         canvas.restore()
 
-        // Crisp fold-edge line
-        canvas.drawLine(topX, pageRect.top, botX, pageRect.bottom, spineEdgePaint)
+        // Crisp subtle fold line clipped to the page
+        canvas.save()
+        canvas.clipRect(pageRect)
+        canvas.drawLine(p1x, p1y, p2x, p2y, spineEdgePaint)
         canvas.restore()
     }
 
