@@ -65,6 +65,8 @@ class BookshelfActivity : AppCompatActivity() {
         )
         binding.rvBookshelf.layoutManager = GridLayoutManager(this, spanCount)
         binding.rvBookshelf.adapter = adapter
+        val rowHeightPx = (205 * resources.displayMetrics.density).toInt()
+        binding.rvBookshelf.addItemDecoration(WoodenShelfDecoration(rowHeightPx))
 
         binding.btnEdit.setOnClickListener {
             adapter.editMode = !adapter.editMode

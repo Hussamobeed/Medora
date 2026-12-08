@@ -26,6 +26,7 @@ import com.shelfcurl.pdf.model.NormalizedRect
 import com.shelfcurl.pdf.model.ReaderSettings
 import com.shelfcurl.pdf.pdf.PdfPageEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,6 +60,7 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var pageLoadJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -252,17 +254,26 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         updateBookmarkIcon()
 
         val renderWidth = resources.displayMetrics.widthPixels.coerceIn(720, 1800)
-        lifecycleScope.launch {
-            val (bmp, nextBmp, words) = withContext(Dispatchers.IO) {
+        pageLoadJob?.cancel()
+        pageLoadJob = lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
                 val main = eng.renderPage(pageIndex, renderWidth)
+                val prev = if (pageIndex > 0) eng.renderPage(pageIndex - 1, renderWidth) else null
                 val next = if (pageIndex + 1 < eng.pageCount) eng.renderPage(pageIndex + 1, renderWidth) else null
                 val w = eng.extractWords(pageIndex)
-                Triple(main, next, w)
+                PageBundle(main, prev, next, w)
             }
             val highlights = repository.getHighlightsForPage(b.id, pageIndex)
-            binding.pdfView.setPageData(bmp, nextBmp, words, highlights)
+            binding.pdfView.setPageData(loaded.main, loaded.prev, loaded.next, loaded.words, highlights)
         }
     }
+
+    private data class PageBundle(
+        val main: android.graphics.Bitmap?,
+        val prev: android.graphics.Bitmap?,
+        val next: android.graphics.Bitmap?,
+        val words: List<com.shelfcurl.pdf.model.PdfWord>
+    )
 
     private fun positionSelectionToolbar(anchor: RectF?) {
         val bar = binding.selectionToolbar
