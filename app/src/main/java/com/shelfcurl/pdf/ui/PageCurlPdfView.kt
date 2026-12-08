@@ -387,11 +387,17 @@ class PageCurlPdfView @JvmOverloads constructor(
             pageRect.left + w * p * 1.15f
         }
 
-        // Subtle diagonal tilt driven by vertical touch position (realistic corner lift)
-        val normalizedY = ((curlTouchY - pageRect.centerY()) / pageRect.height().coerceAtLeast(1f)).coerceIn(-0.5f, 0.5f)
-        val tilt = normalizedY * (w * 0.22f) * sin(p * Math.PI).toFloat()
-        val topX = foldX - tilt
-        val botX = foldX + tilt
+        // Strong diagonal corner-lift angle (bottom corner by default, or top corner if touched in upper half)
+        val cornerSign = if (curlTouchY < pageRect.centerY()) -1f else 1f
+        val distFromCenter = abs(curlTouchY - pageRect.centerY()) / pageRect.height().coerceAtLeast(1f)
+        val tiltMagnitude = (w * (0.34f + distFromCenter * 0.22f)) * (0.45f + 0.55f * sin(p * Math.PI * 0.85f).toFloat())
+        val tilt = cornerSign * tiltMagnitude
+
+        val topX = if (curlDirection > 0) foldX + tilt else foldX - tilt
+        val botX = if (curlDirection > 0) foldX - tilt else foldX + tilt
+
+        canvas.save()
+        canvas.clipRect(pageRect)
 
         // 1. Draw remaining flat portion of the current page
         val frontPath = Path().apply {
@@ -500,6 +506,7 @@ class PageCurlPdfView @JvmOverloads constructor(
 
         // Crisp fold-edge line
         canvas.drawLine(topX, pageRect.top, botX, pageRect.bottom, spineEdgePaint)
+        canvas.restore()
     }
 
     private fun drawHighlights(canvas: Canvas) {
