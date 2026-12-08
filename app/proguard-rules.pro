@@ -1,0 +1,4 @@
+-keep class com.shelfcurl.pdf.model.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**

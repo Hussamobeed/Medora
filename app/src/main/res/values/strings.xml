@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShelfCurl PDF</string>
+    <string name="bookshelf_title">Bookshelf</string>
+    <string name="edit">EDIT</string>
+    <string name="done">DONE</string>
+    <string name="import_pdf">Import PDF</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="settings">Settings</string>
+    <string name="empty_shelf_hint">Tap "Import PDF" below to add your first PDF book</string>
+    <string name="back">Back</string>
+    <string name="copy">Copy</string>
+    <string name="highlight">Highlight</string>
+    <string name="note">Note</string>
+    <string name="translate">Translate</string>
+    <string name="share">Share</string>
+    <string name="more">More</string>
+    <string name="speak">Speak</string>
+    <string name="search_web">Search</string>
+    <string name="send_to_app">Send to App…</string>
+    <string name="delete_highlight">Remove Highlight</string>
+</resources>

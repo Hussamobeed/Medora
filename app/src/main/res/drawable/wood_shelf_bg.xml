@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Back wall of wooden shelf -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#542B12"
+                android:centerColor="#733D1B"
+                android:endColor="#3F1F0B" />
+        </shape>
+    </item>
+    <!-- Bottom shelf ledge -->
+    <item android:gravity="bottom" android:height="24dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#A66335"
+                android:centerColor="#824620"
+                android:endColor="#3A1C0A" />
+        </shape>
+    </item>
+</layer-list>

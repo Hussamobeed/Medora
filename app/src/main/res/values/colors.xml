@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="shelf_bar_bg">#161616</color>
+    <color name="shelf_bar_text">#F5F5F5</color>
+    <color name="shelf_wood_dark">#3B1E0C</color>
+    <color name="shelf_wood_mid">#6E3B1B</color>
+    <color name="shelf_wood_light">#8F5027</color>
+    <color name="shelf_wood_plank_top">#A46133</color>
+    <color name="shelf_wood_plank_edge">#4D2610</color>
+    <color name="reader_bg">#E6E6E6</color>
+    <color name="selection_blue">#553B82F6</color>
+    <color name="handle_blue">#2563EB</color>
+    <color name="highlight_yellow">#66FACC15</color>
+    <color name="highlight_green">#664ADE80</color>
+    <color name="highlight_pink">#66F472B6</color>
+    <color name="highlight_blue">#6660A5FA</color>
+    <color name="toolbar_card_bg">#FFFFFF</color>
+    <color name="toolbar_card_text">#1F2937</color>
+</resources>
