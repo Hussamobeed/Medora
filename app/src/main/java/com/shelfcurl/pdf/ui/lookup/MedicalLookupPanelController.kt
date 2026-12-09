@@ -270,6 +270,16 @@ class MedicalLookupPanelController(
                 inner.addView(clsTv)
             }
 
+            if (def.alternativeTerms.isNotEmpty()) {
+                val altTv = TextView(context).apply {
+                    text = "Also known as: ${def.alternativeTerms.joinToString(", ")}"
+                    textSize = 11f
+                    setTextColor(ContextCompat.getColor(context, R.color.medora_text_secondary))
+                    setPadding(0, 2, 0, 4)
+                }
+                inner.addView(altTv)
+            }
+
             if (!def.thumbnailUrl.isNullOrBlank()) {
                 val iv = ImageView(context).apply {
                     layoutParams = LinearLayout.LayoutParams(

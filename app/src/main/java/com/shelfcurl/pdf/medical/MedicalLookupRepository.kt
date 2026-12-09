@@ -20,13 +20,16 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.RelatedTermItem
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.provider.EuropePmcProvider
+import com.shelfcurl.pdf.medical.provider.MedicalOntologyProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
 import com.shelfcurl.pdf.medical.provider.OpenverseProvider
 import com.shelfcurl.pdf.medical.provider.PubMedProvider
 import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
 import com.shelfcurl.pdf.medical.provider.WikipediaProvider
+import com.shelfcurl.pdf.medical.search.MedicalQueryExpander
 import com.shelfcurl.pdf.medical.search.QueryNormalizer
+import com.shelfcurl.pdf.medical.search.ResultAggregator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -48,7 +51,8 @@ class MedicalLookupRepository(
         WikimediaCommonsProvider(),
         OpenverseProvider(),
         EuropePmcProvider(),
-        PubMedProvider()
+        PubMedProvider(),
+        MedicalOntologyProvider()
     )
 ) {
 
@@ -131,18 +135,23 @@ class MedicalLookupRepository(
         val snapshots = mutableMapOf<ProviderId, ProviderSnapshot>()
         val mutex = Mutex()
 
+        val abbreviations = MedicalQueryExpander.disambiguateAbbreviation(normalized)
+        val expandedQueries = MedicalQueryExpander.expandQueries(normalized)
+
         send(
             MedicalLookupResult(
                 rawQuery = rawQuery,
                 normalizedQuery = normalized,
                 language = lang,
+                abbreviationCandidates = abbreviations,
+                relatedTerms = MedicalQueryExpander.localRelatedTerms(normalized),
                 providerStatuses = statusMap.toMap()
             )
         )
 
         val request = MedicalSearchRequest(
             normalizedQuery = normalized,
-            expandedQueries = listOf(normalized),
+            expandedQueries = expandedQueries,
             settings = settings
         )
 
@@ -161,60 +170,33 @@ class MedicalLookupRepository(
                         snapshots[provider.id] = snap
                         statusMap[provider.id] = snap.status
                         if (snap.message.isNotBlank()) messageMap[provider.id] = snap.message
-                        buildAggregatedResult(rawQuery, normalized, lang, snapshots.values.toList(), statusMap, messageMap, emptyList())
+                        ResultAggregator.aggregate(
+                            rawQuery = rawQuery,
+                            normalizedQuery = normalized,
+                            language = lang,
+                            expandedQueries = expandedQueries,
+                            abbreviations = abbreviations,
+                            snapshots = snapshots.values.toList(),
+                            statuses = statusMap,
+                            messages = messageMap
+                        )
                     }
                     send(merged)
                 }
             }.awaitAll()
         }
 
-        val finalResult = buildAggregatedResult(
-            rawQuery,
-            normalized,
-            lang,
-            snapshots.values.toList(),
-            statusMap,
-            messageMap,
-            emptyList()
-        )
-        cacheResultIfUseful(cacheKey, normalized, lang, finalResult, settings.cacheLimitMb)
-    }
-
-    private fun buildAggregatedResult(
-        rawQuery: String,
-        normalized: String,
-        language: String,
-        snapshots: List<ProviderSnapshot>,
-        statuses: Map<ProviderId, ProviderStatus>,
-        messages: Map<ProviderId, String>,
-        abbreviations: List<AbbreviationCandidate>
-    ): MedicalLookupResult {
-        val defs = mutableListOf<MedicalDefinition>()
-        val imgs = mutableListOf<MedicalImageItem>()
-        val arts = mutableListOf<MedicalArticleItem>()
-        val rels = mutableListOf<RelatedTermItem>()
-
-        for (snap in snapshots) {
-            defs.addAll(snap.definitions)
-            imgs.addAll(snap.images)
-            arts.addAll(snap.articles)
-            rels.addAll(snap.relatedTerms)
-        }
-
-        return MedicalLookupResult(
+        val finalResult = ResultAggregator.aggregate(
             rawQuery = rawQuery,
             normalizedQuery = normalized,
-            language = language,
-            definitions = defs,
-            images = imgs.distinctBy { it.fullUrl },
-            articles = arts.distinctBy { it.doi ?: it.pmid ?: it.title.lowercase() },
-            relatedTerms = rels.distinctBy { it.term.lowercase() },
-            abbreviationCandidates = abbreviations,
-            providerStatuses = statuses.toMap(),
-            providerMessages = messages.toMap(),
-            isFromCache = false,
-            cachedAtMs = System.currentTimeMillis()
+            language = lang,
+            expandedQueries = expandedQueries,
+            abbreviations = abbreviations,
+            snapshots = snapshots.values.toList(),
+            statuses = statusMap,
+            messages = messageMap
         )
+        cacheResultIfUseful(cacheKey, normalized, lang, finalResult, settings.cacheLimitMb)
     }
 
     private suspend fun cacheResultIfUseful(
