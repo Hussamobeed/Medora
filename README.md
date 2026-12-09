@@ -1,42 +1,35 @@
-# ShelfCurl PDF
+# Medora — Smart Medical Reader
 
-Android PDF reader combining:
-- **Sidebooks-style UI & Reading Experience**: Wooden bookshelf grid with auto-generated book covers, dark header/footer bars, page slider, bookmarks, and interactive **3D page-curl** animation.
-- **Rich PDF Text Interaction**: Long-press to select words with draggable start/end handles, **Copy**, **Highlight** (4 colors), **Note**, **Translate** (direct Google Translate overlay/app or web fallback), **Share**, **Speak (TTS)**, and **More** (automatically lists installed `ACTION_PROCESS_TEXT` apps like Gemini, ChatGPT, Edge, Dictionaries, etc.).
+**Read. Explore. Understand.**
 
-## Tech Stack
-- Pure **Kotlin** + Android Views (`PdfRenderer` + `PdfBox-Android` + `Gson`)
-- Zero native C++/NDK setup required — builds cleanly on GitHub Actions.
+An Android PDF medical study reader combining smooth hardware-backed 3D page-curl reading, multi-color highlighting, notes, translation, and an integrated multi-provider **Medical Lookup** side panel / bottom sheet.
 
-## Build APK Automatically via GitHub Actions
+> **Compatibility:** Preserves `applicationId` (`com.shelfcurl.pdf`), fixed signing keystore (`app/shelfcurl.keystore`), existing book library (`books.json`), highlights, notes, bookmarks, and the Classic Wooden Bookshelf layout toggle in Settings.
 
-1. Initialize Git inside `ShelfCurlPDF` and push to a GitHub repository:
-   ```bash
-   cd ShelfCurlPDF
-   git init
-   git add .
-   git commit -m "Initial ShelfCurl PDF app"
-   git branch -M main
-   git remote add origin https://github.com/<YOUR_USER>/<YOUR_REPO>.git
-   git push -u origin main
-   ```
-2. Open your repository on GitHub -> **Actions** tab -> **Build & Release Android APK**.
-3. For regular commits, download **`ShelfCurlPDF-debug-apk`** from **Artifacts**.
+## Key Features
+- **Uninterrupted Medical PDF Reader (`PageCurlPdfView` + `ReaderActivity`):** 3D page curl, pinch/double-tap zoom, long-press word selection with draggable handles, 4-color highlights, custom study notes, TTS speak, Google Translate overlay/fallback, and `ACTION_PROCESS_TEXT` integrations.
+- **Clinical Grid & Classic Wooden Bookshelf (`BookshelfActivity`):** Modern Navy/Teal clinical grid by default (`useWoodenBookshelf = false`), switchable anytime in **Settings**.
+- **Integrated Medical Lookup (`MedicalLookupPanelController`):**
+  - Phone expandable modal bottom sheet & Tablet 380dp split-screen panel.
+  - Triggers from text selection (`Lookup`, `Images`, `Research`) or the top **Manual Lookup** search button (supports scanned PDFs).
+  - **7 Free Official Knowledge & Literature APIs:** Wikipedia REST v1, NIH/NLM Open-i (PMC human medical figures), Wikimedia Commons, Openverse, Europe PMC (with CC-licensed OA figure extraction), PubMed E-utilities (3 req/s rate limit), and EMBL-EBI OLS4 (`Uberon`/`FMA`) + NCBI `MeSH`.
+  - **Smart Query Pipeline:** PDF hyphen/ligature normalization, bidirectional Latin/English synonym expansion, multi-candidate abbreviation disambiguation (`TM`, `CT`, `OM`, `CSF`, etc.), animal/non-human filtering (`HumanMedicalFilter`), deduplication, and relevance ranking.
+  - **Fullscreen Image Viewer (`MedicalImageViewerActivity`):** Pinch/double-tap zoom, pan, 90° rotation, swipe gallery, full license/author attribution, local save/share.
+  - **Offline Study History (`MedicalHistoryActivity`):** SQLite cache (`medora_lookup.db`), search history, saved terms/images/articles, Markdown citation export.
 
-## Automatic Releases & In-App Updates (Tags `v*`)
+## Documentation Index
+- [Project Audit](PROJECT_AUDIT.md)
+- [Implementation Plan](IMPLEMENTATION_PLAN.md)
+- [Architecture Overview](MEDORA_ARCHITECTURE.md)
+- [Medical API Providers](MEDICAL_API_PROVIDERS.md)
+- [Medical Lookup Specification](MEDICAL_LOOKUP_SPECIFICATION.md)
+- [Privacy & Security](PRIVACY_AND_SECURITY.md)
+- [Test Report](TEST_REPORT.md)
+- [Changelog](CHANGELOG.md)
 
-1. Generate a fixed Android signing keystore once:
-   ```bash
-   keytool -genkey -v -keystore release.keystore -alias shelfcurl -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. Add these 4 GitHub Repository Secrets (**Settings -> Secrets and variables -> Actions**):
-   - `SIGNING_KEYSTORE_BASE64` (base64-encoded `release.keystore`)
-   - `SIGNING_KEYSTORE_PASSWORD`
-   - `SIGNING_KEY_ALIAS`
-   - `SIGNING_KEY_PASSWORD`
-3. Push a version tag to automatically run tests, build a signed `app-release.apk`, and publish a GitHub Release:
-   ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
-   ```
-   The app automatically checks GitHub Releases every 12 hours (and manually via **Settings -> التحقق من التحديثات**) and installs updates in-app.
+## Automated Build & Release (GitHub Actions)
+Pushes to `main` automatically run `.github/workflows/build-apk.yml`:
+1. Computes next `v<major>.<minor>.0` tag & `versionCode`.
+2. Runs JUnit unit tests (`gradle testDebugUnitTest --stacktrace`).
+3. Builds signed `app-release.apk` (`gradle assembleRelease`) with `app/shelfcurl.keystore` and R8 minification.
+4. Publishes the APK to **GitHub Releases** (consumed directly by the built-in in-app `GitHubUpdateManager`).
