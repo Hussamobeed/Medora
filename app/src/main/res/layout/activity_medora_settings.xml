@@ -217,6 +217,14 @@
                     android:textSize="13sp" />
 
                 <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchOpenI"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="NIH Open-i (Clinical, CT, MRI, Endoscopy Figures)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchWikimedia"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"

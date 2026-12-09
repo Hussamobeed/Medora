@@ -27,37 +27,44 @@ class WikimediaCommonsProvider(
         val thumbWidth = if (request.settings.highQualityImages) 720 else 420
         val offset = (request.pageOffset * limit).coerceAtLeast(0)
         val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val targetedQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
-        val encoded = URLEncoder.encode(targetedQuery, "UTF-8")
+        val primaryQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
+        val candidates = listOfNotNull(
+            primaryQuery,
+            baseTerm.takeIf { it != primaryQuery },
+            request.expandedQueries.getOrNull(1)
+        ).distinct()
 
-        val url = "$endpointUrl?action=query&generator=search&gsrnamespace=6" +
-            "&gsrsearch=$encoded&gsrlimit=$limit&gsroffset=$offset" +
-            "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=$thumbWidth&format=json"
+        var lastError: ProviderSnapshot? = null
+        for (q in candidates) {
+            val encoded = URLEncoder.encode(q, "UTF-8")
+            val url = "$endpointUrl?action=query&generator=search&gsrnamespace=6" +
+                "&gsrsearch=$encoded&gsrlimit=$limit&gsroffset=$offset" +
+                "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=$thumbWidth&format=json"
 
-        return when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12)) {
-            is HttpFetchResult.Success -> {
-                val images = parseCommonsJson(res.body, request.categoryFilter)
-                if (images.isEmpty()) {
-                    ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Wikimedia Commons images")
-                } else {
-                    ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
+            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12)) {
+                is HttpFetchResult.Success -> {
+                    val images = parseCommonsJson(res.body, request.categoryFilter)
+                    if (images.isNotEmpty()) {
+                        return ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
+                    }
                 }
-            }
-            is HttpFetchResult.HttpError -> {
-                if (res.code == 429) {
-                    ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Wikimedia rate limit reached")
-                } else {
-                    ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
+                is HttpFetchResult.HttpError -> {
+                    lastError = if (res.code == 429) {
+                        ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Wikimedia rate limit reached")
+                    } else {
+                        ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
+                    }
                 }
-            }
-            is HttpFetchResult.NetworkFailure -> {
-                ProviderSnapshot(
-                    id,
-                    ProviderStatus.UNAVAILABLE,
-                    if (res.isTimeout) "Connection timed out" else "Unreachable"
-                )
+                is HttpFetchResult.NetworkFailure -> {
+                    lastError = ProviderSnapshot(
+                        id,
+                        ProviderStatus.UNAVAILABLE,
+                        if (res.isTimeout) "Connection timed out" else "Unreachable"
+                    )
+                }
             }
         }
+        return lastError ?: ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Wikimedia Commons images")
     }
 
     companion object {

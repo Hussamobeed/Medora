@@ -5,6 +5,7 @@ import com.shelfcurl.pdf.medical.model.MedicalArticleItem
 import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.provider.EuropePmcProvider
+import com.shelfcurl.pdf.medical.provider.OpenINlmProvider
 import com.shelfcurl.pdf.medical.provider.OpenverseProvider
 import com.shelfcurl.pdf.medical.provider.PubMedProvider
 import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
@@ -188,6 +189,49 @@ class ProviderParsersTest {
         assertEquals("10.1002/lary.123", articles[0].doi)
         assertEquals(2022, articles[0].year)
         assertTrue(articles[0].abstractText.contains("OBJECTIVE:"))
+    }
+
+    @Test
+    fun parsesOpenINlmAndRejectsAnimalOnlyResults() {
+        val json = """
+            {
+              "count": 2,
+              "list": [
+                {
+                  "title": "Contralateral ear in cholesteatoma",
+                  "authors": "Rosito LPS, Sperling N",
+                  "journal_abbr": "Biomed Res Int",
+                  "ccLicense": "by",
+                  "detailedQueryURL": "/search?img=PMC5841094_fig2",
+                  "getArticleFigures": "/search?uid=PMC5841094&req=5",
+                  "imgLarge": "/imgs/512/128/5841094/PMC5841094_fig2.png",
+                  "imgThumbLarge": "/imgs/137/128/5841094/PMC5841094_fig2.png",
+                  "MeSH": {"major": ["Tympanic Membrane/pathology*"], "minor": ["Adult", "Humans"]},
+                  "image": {
+                    "caption": "Videotoscopy of posterior epitympanic retraction.",
+                    "modalityMajor": "mp"
+                  }
+                },
+                {
+                  "title": "Rat middle ear ototoxicity",
+                  "authors": "Doe J",
+                  "journal_abbr": "Hear Res",
+                  "imgLarge": "/imgs/512/100/PMC999_rat.png",
+                  "MeSH": {"major": ["Hearing Loss"], "minor": ["Rats", "Animals"]},
+                  "image": {
+                    "caption": "Rat tympanic membrane",
+                    "modalityMajor": "ph"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val images = OpenINlmProvider.parseOpenIJson(json)
+        assertEquals(1, images.size)
+        assertEquals("https://openi.nlm.nih.gov/imgs/512/128/5841094/PMC5841094_fig2.png", images[0].fullUrl)
+        assertEquals("https://pmc.ncbi.nlm.nih.gov/articles/PMC5841094/", images[0].sourceUrl)
+        assertTrue(ImageCategory.ENDOSCOPY in images[0].categories)
     }
 
     @Test(expected = Exception::class)

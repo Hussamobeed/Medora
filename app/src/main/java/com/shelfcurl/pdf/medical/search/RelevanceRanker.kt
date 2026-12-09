@@ -36,10 +36,17 @@ object RelevanceRanker {
             if (HumanMedicalFilter.isNonHumanContent(hay)) score -= 100.0
             if (HumanMedicalFilter.hasHumanMedicalSignal(hay)) score += 15.0
             if (terms.any { hay.contains(it) }) score += 40.0
-            if (ImageCategory.ANATOMY in img.categories || ImageCategory.SURGICAL in img.categories || ImageCategory.ENDOSCOPY in img.categories || ImageCategory.CADAVERIC in img.categories) {
-                score += 18.0
+            if (ImageCategory.ANATOMY in img.categories) score += 26.0
+            if (ImageCategory.ENDOSCOPY in img.categories ||
+                ImageCategory.CT in img.categories ||
+                ImageCategory.MRI in img.categories ||
+                ImageCategory.SURGICAL in img.categories ||
+                ImageCategory.CADAVERIC in img.categories
+            ) {
+                score += 20.0
             }
-            if (img.provider == ProviderId.WIKIMEDIA_COMMONS) score += 8.0
+            if (img.provider == ProviderId.OPEN_I_NLM) score += 18.0
+            if (img.provider == ProviderId.WIKIMEDIA_COMMONS) score += 12.0
             if (img.provider == ProviderId.EUROPE_PMC) score += 10.0
             if (img.width >= 600 && img.height >= 400) score += 8.0
             if (img.license.isNotBlank() && img.author.isNotBlank()) score += 4.0

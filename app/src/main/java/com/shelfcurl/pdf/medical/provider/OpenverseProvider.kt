@@ -26,40 +26,44 @@ class OpenverseProvider(
         val pageSize = request.settings.maxResultsPerProvider.coerceIn(4, 20)
         val page = (request.pageOffset + 1).coerceAtLeast(1)
         val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val targetedQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
-        val encoded = URLEncoder.encode(targetedQuery, "UTF-8")
-        val url = "$endpointUrl?q=$encoded&page=$page&page_size=$pageSize"
+        val primaryQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
+        val candidates = listOf(primaryQuery, baseTerm).distinct()
 
-        return when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 11)) {
-            is HttpFetchResult.Success -> {
-                val images = parseOpenverseJson(res.body, request.categoryFilter)
-                if (images.isEmpty()) {
-                    ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Openverse images")
-                } else {
-                    ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
+        var lastError: ProviderSnapshot? = null
+        for (q in candidates) {
+            val encoded = URLEncoder.encode(q, "UTF-8")
+            val url = "$endpointUrl?q=$encoded&page=$page&page_size=$pageSize"
+            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 11)) {
+                is HttpFetchResult.Success -> {
+                    val images = parseOpenverseJson(res.body, request.categoryFilter, request.normalizedQuery)
+                    if (images.isNotEmpty()) {
+                        return ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
+                    }
                 }
-            }
-            is HttpFetchResult.HttpError -> {
-                if (res.code == 429) {
-                    ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Openverse rate limit reached")
-                } else {
-                    ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
+                is HttpFetchResult.HttpError -> {
+                    lastError = if (res.code == 429) {
+                        ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Openverse rate limit reached")
+                    } else {
+                        ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
+                    }
                 }
-            }
-            is HttpFetchResult.NetworkFailure -> {
-                ProviderSnapshot(
-                    id,
-                    ProviderStatus.UNAVAILABLE,
-                    if (res.isTimeout) "Connection timed out" else "Unreachable"
-                )
+                is HttpFetchResult.NetworkFailure -> {
+                    lastError = ProviderSnapshot(
+                        id,
+                        ProviderStatus.UNAVAILABLE,
+                        if (res.isTimeout) "Connection timed out" else "Unreachable"
+                    )
+                }
             }
         }
+        return lastError ?: ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Openverse images")
     }
 
     companion object {
         fun parseOpenverseJson(
             json: String,
-            requestedCategory: ImageCategory = ImageCategory.ALL
+            requestedCategory: ImageCategory = ImageCategory.ALL,
+            queryHint: String = ""
         ): List<MedicalImageItem> {
             return runCatching {
                 val root = JsonParser.parseString(json).asJsonObject
@@ -89,7 +93,8 @@ class OpenverseProvider(
                     }
                     val combinedText = "$title $tagNames"
                     if (HumanMedicalFilter.isNonHumanContent(combinedText)) continue
-                    if (!HumanMedicalFilter.hasHumanMedicalSignal(combinedText)) continue
+                    val matchesQuery = queryHint.isNotBlank() && combinedText.contains(queryHint, ignoreCase = true)
+                    if (!HumanMedicalFilter.hasHumanMedicalSignal(combinedText) && !matchesQuery) continue
 
                     val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(title, "", tagNames).toMutableSet()
                     if (requestedCategory != ImageCategory.ALL) {

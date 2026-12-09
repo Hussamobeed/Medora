@@ -228,6 +228,40 @@
                     app:singleSelection="true" />
             </HorizontalScrollView>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="10dp"
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:id="@+id/btnGoogleImages"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@color/medora_surface_variant"
+                    android:gravity="center"
+                    android:text="Google Images ↗"
+                    android:textColor="@color/dialog_btn_neutral"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnBingImages"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:background="@color/medora_surface_variant"
+                    android:gravity="center"
+                    android:text="Bing Medical ↗"
+                    android:textColor="@color/medora_teal_dark"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvLookupImages"
                 android:layout_width="match_parent"

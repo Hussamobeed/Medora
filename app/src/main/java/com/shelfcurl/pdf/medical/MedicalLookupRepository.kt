@@ -21,6 +21,7 @@ import com.shelfcurl.pdf.medical.provider.EuropePmcProvider
 import com.shelfcurl.pdf.medical.provider.MedicalOntologyProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
+import com.shelfcurl.pdf.medical.provider.OpenINlmProvider
 import com.shelfcurl.pdf.medical.provider.OpenverseProvider
 import com.shelfcurl.pdf.medical.provider.PubMedProvider
 import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
@@ -48,6 +49,7 @@ class MedicalLookupRepository(
     private val context: Context,
     private val providers: List<MedicalSearchProvider> = listOf(
         WikipediaProvider(),
+        OpenINlmProvider(),
         WikimediaCommonsProvider(),
         OpenverseProvider(),
         EuropePmcProvider(),
@@ -302,7 +304,9 @@ class MedicalLookupRepository(
         if (!MedicalHttpClient.isNetworkAvailable(context)) return emptyList()
         val settings = getSettings()
         val imageProviders = providers.filter {
-            (it.id == ProviderId.WIKIMEDIA_COMMONS || it.id == ProviderId.OPENVERSE) &&
+            (it.id == ProviderId.OPEN_I_NLM ||
+                it.id == ProviderId.WIKIMEDIA_COMMONS ||
+                it.id == ProviderId.OPENVERSE) &&
                 settings.isProviderEnabled(it.id)
         }
         if (imageProviders.isEmpty()) return emptyList()

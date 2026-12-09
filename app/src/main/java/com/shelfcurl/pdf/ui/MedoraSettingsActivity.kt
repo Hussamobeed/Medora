@@ -65,6 +65,7 @@ class MedoraSettingsActivity : AppCompatActivity() {
         binding.rowCacheLimit.text = "Offline Cache Limit: ${ms.cacheLimitMb} MB"
 
         binding.switchWikipedia.isChecked = ms.enableWikipedia
+        binding.switchOpenI.isChecked = ms.enableOpenI
         binding.switchWikimedia.isChecked = ms.enableWikimediaCommons
         binding.switchOpenverse.isChecked = ms.enableOpenverse
         binding.switchEuropePmc.isChecked = ms.enableEuropePmc
@@ -138,6 +139,9 @@ class MedoraSettingsActivity : AppCompatActivity() {
         }
         binding.switchWikipedia.setOnCheckedChangeListener { _, checked ->
             updateMedicalSettings { it.enableWikipedia = checked }
+        }
+        binding.switchOpenI.setOnCheckedChangeListener { _, checked ->
+            updateMedicalSettings { it.enableOpenI = checked }
         }
         binding.switchWikimedia.setOnCheckedChangeListener { _, checked ->
             updateMedicalSettings { it.enableWikimediaCommons = checked }

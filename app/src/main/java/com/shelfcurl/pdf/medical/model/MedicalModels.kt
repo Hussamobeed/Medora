@@ -10,6 +10,7 @@ enum class MedicalLookupTab(val title: String) {
 
 enum class ProviderId(val displayName: String) {
     WIKIPEDIA("Wikipedia"),
+    OPEN_I_NLM("NIH Open-i"),
     WIKIMEDIA_COMMONS("Wikimedia Commons"),
     OPENVERSE("Openverse"),
     EUROPE_PMC("Europe PMC"),
@@ -134,6 +135,7 @@ data class MedicalLookupSettings(
     var defaultTab: MedicalLookupTab = MedicalLookupTab.OVERVIEW,
     var searchLanguage: String = "en",
     var enableWikipedia: Boolean = true,
+    var enableOpenI: Boolean = true,
     var enableWikimediaCommons: Boolean = true,
     var enableOpenverse: Boolean = true,
     var enableEuropePmc: Boolean = true,
@@ -147,6 +149,7 @@ data class MedicalLookupSettings(
 ) {
     fun isProviderEnabled(id: ProviderId): Boolean = when (id) {
         ProviderId.WIKIPEDIA -> enableWikipedia
+        ProviderId.OPEN_I_NLM -> enableOpenI
         ProviderId.WIKIMEDIA_COMMONS -> enableWikimediaCommons
         ProviderId.OPENVERSE -> enableOpenverse
         ProviderId.EUROPE_PMC -> enableEuropePmc

@@ -32,13 +32,14 @@ object HumanMedicalFilter {
         val clean = term.trim()
         if (clean.isBlank()) return ""
         return when (category) {
-            ImageCategory.ALL, ImageCategory.ANATOMY -> "$clean human anatomy"
-            ImageCategory.CADAVERIC -> "$clean human cadaver dissection"
-            ImageCategory.CT -> "$clean human CT scan"
-            ImageCategory.MRI -> "$clean human MRI"
-            ImageCategory.HISTOLOGY -> "$clean human histology"
-            ImageCategory.ENDOSCOPY -> "$clean human endoscopy"
-            ImageCategory.SURGICAL -> "$clean human surgery intraoperative"
+            ImageCategory.ALL -> clean
+            ImageCategory.ANATOMY -> "$clean anatomy"
+            ImageCategory.CADAVERIC -> "$clean dissection"
+            ImageCategory.CT -> "$clean CT"
+            ImageCategory.MRI -> "$clean MRI"
+            ImageCategory.HISTOLOGY -> "$clean histology"
+            ImageCategory.ENDOSCOPY -> "$clean endoscopy"
+            ImageCategory.SURGICAL -> "$clean surgery"
         }
     }
 }

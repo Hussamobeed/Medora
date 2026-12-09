@@ -31,6 +31,8 @@ import com.shelfcurl.pdf.medical.model.MedicalLookupTab
 import com.shelfcurl.pdf.medical.model.MedicalLookupUiState
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.ResearchSortOrder
+import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
+import java.net.URLEncoder
 
 /**
  * Shared controller rendering Medical Lookup tabs, image galleries, research
@@ -119,9 +121,29 @@ class MedicalLookupPanelController(
         }
         binding.btnSortRelevance.setOnClickListener { onSortSelected(ResearchSortOrder.RELEVANCE) }
         binding.btnSortNewest.setOnClickListener { onSortSelected(ResearchSortOrder.DATE_DESC) }
+        binding.btnGoogleImages.setOnClickListener { openExternalImageSearch(useGoogle = true) }
+        binding.btnBingImages.setOnClickListener { openExternalImageSearch(useGoogle = false) }
+    }
+
+    private var latestQueryForImages: String = ""
+    private var latestCategoryForImages: ImageCategory = ImageCategory.ALL
+
+    private fun openExternalImageSearch(useGoogle: Boolean) {
+        val q = binding.etLookupQuery.text.toString().trim().ifBlank { latestQueryForImages }
+        if (q.isBlank()) return
+        val fullQuery = HumanMedicalFilter.buildCategoryQuery(q, latestCategoryForImages) + " human medical"
+        val encoded = URLEncoder.encode(fullQuery.trim(), "UTF-8")
+        val url = if (useGoogle) {
+            "https://www.google.com/search?tbm=isch&q=$encoded"
+        } else {
+            "https://www.bing.com/images/search?q=$encoded"
+        }
+        openExternalUrl(url)
     }
 
     fun render(state: MedicalLookupUiState) {
+        latestQueryForImages = state.normalizedQuery
+        latestCategoryForImages = state.selectedCategory
         if (binding.etLookupQuery.text.toString() != state.normalizedQuery && !binding.etLookupQuery.hasFocus()) {
             binding.etLookupQuery.setText(state.normalizedQuery)
         }
