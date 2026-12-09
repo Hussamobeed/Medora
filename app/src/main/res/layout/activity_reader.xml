@@ -16,7 +16,7 @@
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_gravity="top"
-        android:background="#E6161616"
+        android:background="#F010243D"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="8dp">
@@ -72,7 +72,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="#E6161616"
+        android:background="#F010243D"
         android:orientation="vertical"
         android:paddingHorizontal="12dp"
         android:paddingTop="8dp"

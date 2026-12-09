@@ -124,7 +124,7 @@ object UpdateDialogHelper {
         if (!manager.canInstallPackages()) {
             AlertDialog.Builder(activity)
                 .setTitle("إذن التثبيت مطلوب")
-                .setMessage("يرجى السماح لتطبيق ShelfCurl PDF بتثبيت التطبيقات من هذا المصدر ثم العودة لإكمال التحديث.")
+                .setMessage("يرجى السماح لتطبيق Medora بتثبيت التطبيقات من هذا المصدر ثم العودة لإكمال التحديث.")
                 .setPositiveButton("فتح الإعدادات") { _, _ ->
                     activity.startActivity(manager.buildUnknownSourcesSettingsIntent())
                 }

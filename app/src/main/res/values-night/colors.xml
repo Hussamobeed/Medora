@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#F59E0B</color>
-    <color name="brand_on_primary">#1A120B</color>
-    <color name="dialog_btn_positive">#60A5FA</color>
+    <color name="medora_bg">#0B1220</color>
+    <color name="medora_surface">#131F33</color>
+    <color name="medora_surface_variant">#1B2A42</color>
+    <color name="medora_text_primary">#F1F5F9</color>
+    <color name="medora_text_secondary">#94A3B8</color>
+    <color name="medora_border">#24344D</color>
+    <color name="medora_chip_bg">#113B40</color>
+    <color name="reader_bg">#0B1220</color>
+    <color name="toolbar_card_bg">#131F33</color>
+    <color name="toolbar_card_text">#F1F5F9</color>
+
+    <color name="brand_primary">#14B8A6</color>
+    <color name="brand_on_primary">#06201E</color>
+    <color name="dialog_btn_positive">#2DD4BF</color>
     <color name="dialog_btn_negative">#CBD5E1</color>
-    <color name="dialog_btn_neutral">#FBBF24</color>
+    <color name="dialog_btn_neutral">#38BDF8</color>
 </resources>

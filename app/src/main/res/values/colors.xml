@@ -1,24 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="shelf_bar_bg">#161616</color>
-    <color name="shelf_bar_text">#F5F5F5</color>
+    <!-- Medora Brand Palette -->
+    <color name="medora_navy">#10243D</color>
+    <color name="medora_navy_dark">#0B192C</color>
+    <color name="medora_teal">#14B8A6</color>
+    <color name="medora_teal_dark">#0F766E</color>
+    <color name="medora_cyan">#38BDF8</color>
+    <color name="medora_bg">#F8FAFC</color>
+    <color name="medora_surface">#FFFFFF</color>
+    <color name="medora_surface_variant">#EEF2F6</color>
+    <color name="medora_text_primary">#1E293B</color>
+    <color name="medora_text_secondary">#64748B</color>
+    <color name="medora_border">#E2E8F0</color>
+    <color name="medora_chip_bg">#E6F7F5</color>
+
+    <!-- Classic Wooden Bookshelf & Reader Colors -->
+    <color name="shelf_bar_bg">#10243D</color>
+    <color name="shelf_bar_text">#F8FAFC</color>
     <color name="shelf_wood_dark">#3B1E0C</color>
     <color name="shelf_wood_mid">#6E3B1B</color>
     <color name="shelf_wood_light">#8F5027</color>
     <color name="shelf_wood_plank_top">#A46133</color>
     <color name="shelf_wood_plank_edge">#4D2610</color>
-    <color name="reader_bg">#E6E6E6</color>
-    <color name="selection_blue">#553B82F6</color>
-    <color name="handle_blue">#2563EB</color>
+    <color name="reader_bg">#EEF2F6</color>
+    <color name="selection_blue">#5514B8A6</color>
+    <color name="handle_blue">#0F766E</color>
     <color name="highlight_yellow">#66FACC15</color>
     <color name="highlight_green">#664ADE80</color>
     <color name="highlight_pink">#66F472B6</color>
     <color name="highlight_blue">#6660A5FA</color>
     <color name="toolbar_card_bg">#FFFFFF</color>
-    <color name="toolbar_card_text">#1F2937</color>
-    <color name="brand_primary">#B45309</color>
+    <color name="toolbar_card_text">#1E293B</color>
+
+    <!-- Material & AlertDialog High-Contrast Tokens -->
+    <color name="brand_primary">#10243D</color>
     <color name="brand_on_primary">#FFFFFF</color>
-    <color name="dialog_btn_positive">#1D4ED8</color>
+    <color name="dialog_btn_positive">#0F766E</color>
     <color name="dialog_btn_negative">#475569</color>
-    <color name="dialog_btn_neutral">#B45309</color>
+    <color name="dialog_btn_neutral">#0284C7</color>
 </resources>

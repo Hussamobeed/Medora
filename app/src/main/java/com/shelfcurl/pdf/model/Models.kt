@@ -47,9 +47,11 @@ data class BookmarkItem(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-/** User reading preferences. */
+/** User reading and appearance preferences (backward-compatible JSON defaults). */
 data class ReaderSettings(
     var usePageCurl: Boolean = true,
     var rtlReading: Boolean = false,
-    var targetLanguage: String = "ar"
+    var targetLanguage: String = "ar",
+    var useWoodenBookshelf: Boolean = false,
+    var themeMode: String = "system"
 )

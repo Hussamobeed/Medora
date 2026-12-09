@@ -104,7 +104,7 @@ class GitHubUpdateManager(private val context: Context) {
                 connectTimeout = 12_000
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "ShelfCurlPDF/$currentVersion (Android)")
+                setRequestProperty("User-Agent", "MedoraSmartMedicalReader/$currentVersion (Android)")
             }
 
             val code = conn.responseCode
@@ -234,7 +234,7 @@ class GitHubUpdateManager(private val context: Context) {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "ShelfCurlPDF/${BuildConfig.VERSION_NAME} (Android)")
+                setRequestProperty("User-Agent", "MedoraSmartMedicalReader/${BuildConfig.VERSION_NAME} (Android)")
             }
             val code = conn.responseCode
             if (code in REDIRECT_CODES) {

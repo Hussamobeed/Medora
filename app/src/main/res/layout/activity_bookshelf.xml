@@ -1,43 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bookshelfRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/shelf_wood_dark">
+    android:background="@color/medora_bg"
+    android:orientation="vertical">
 
-    <!-- Top Sidebooks-style dark header -->
+    <!-- Medora Navy Top Header -->
     <RelativeLayout
+        android:id="@+id/libraryHeader"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="@color/shelf_bar_bg"
-        android:paddingHorizontal="12dp">
+        android:layout_height="60dp"
+        android:background="@color/medora_navy"
+        android:paddingHorizontal="14dp">
 
-        <TextView
-            android:id="@+id/tvBookshelfTitle"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_centerInParent="true"
-            android:text="@string/bookshelf_title"
-            android:textColor="@color/shelf_bar_text"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/btnEdit"
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_medora_fg" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvBookshelfTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="#F8FAFC"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTagline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_tagline"
+                    android:textColor="@color/medora_cyan"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="wrap_content"
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:paddingHorizontal="12dp"
-            android:text="@string/edit"
-            android:textColor="@color/shelf_bar_text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnAbout"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:text="ⓘ"
+                android:textColor="#E2E8F0"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/btnEdit"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="@string/edit"
+                android:textColor="@color/medora_teal"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </RelativeLayout>
 
-    <!-- Wooden bookshelf grid -->
+    <!-- Document Library Grid (Medora Clinical Cards or Classic Wooden Shelf) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -48,7 +97,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingTop="4dp"
+            android:paddingHorizontal="8dp"
+            android:paddingTop="8dp"
             android:paddingBottom="12dp" />
 
         <TextView
@@ -56,20 +106,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:background="#AA161616"
+            android:layout_marginHorizontal="24dp"
+            android:background="#E610243D"
+            android:gravity="center"
             android:paddingHorizontal="20dp"
-            android:paddingVertical="12dp"
+            android:paddingVertical="14dp"
             android:text="@string/empty_shelf_hint"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:textColor="#F8FAFC"
+            android:textSize="14sp"
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Bottom Sidebooks-style dark action bar -->
+    <!-- Bottom Navy Action Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="58dp"
-        android:background="@color/shelf_bar_bg"
+        android:background="@color/medora_navy"
         android:gravity="center"
         android:orientation="horizontal"
         android:paddingHorizontal="8dp">
@@ -87,7 +139,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+"
-                android:textColor="@color/shelf_bar_text"
+                android:textColor="@color/medora_teal"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -95,7 +147,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/import_pdf"
-                android:textColor="#D1D5DB"
+                android:textColor="#E2E8F0"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -112,14 +164,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="★"
-                android:textColor="@color/shelf_bar_text"
+                android:textColor="@color/medora_cyan"
                 android:textSize="18sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/bookmarks"
-                android:textColor="#D1D5DB"
+                android:textColor="#E2E8F0"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -136,14 +188,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="⚙"
-                android:textColor="@color/shelf_bar_text"
+                android:textColor="#F8FAFC"
                 android:textSize="18sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/settings"
-                android:textColor="#D1D5DB"
+                android:textColor="#E2E8F0"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>

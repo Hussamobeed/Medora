@@ -3,12 +3,20 @@
     <style name="Theme.ShelfCurlPDF" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="colorOnPrimary">@color/brand_on_primary</item>
-        <item name="android:statusBarColor">#161616</item>
-        <item name="android:navigationBarColor">#161616</item>
+        <item name="colorSecondary">@color/medora_teal</item>
+        <item name="android:windowBackground">@color/medora_bg</item>
+        <item name="android:statusBarColor">@color/medora_navy</item>
+        <item name="android:navigationBarColor">@color/medora_navy</item>
         <item name="android:fontFamily">@font/cairo</item>
         <item name="fontFamily">@font/cairo</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.ShelfCurlPDF.AlertDialog</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.ShelfCurlPDF.AlertDialog</item>
+    </style>
+
+    <style name="Theme.Medora.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/medora_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_medora_fg</item>
+        <item name="postSplashScreenTheme">@style/Theme.ShelfCurlPDF</item>
     </style>
 
     <style name="ThemeOverlay.ShelfCurlPDF.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">

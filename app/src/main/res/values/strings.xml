@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ShelfCurl PDF</string>
-    <string name="bookshelf_title">Bookshelf</string>
-    <string name="edit">EDIT</string>
-    <string name="done">DONE</string>
+    <string name="app_name">Medora</string>
+    <string name="app_full_name">Medora – Smart Medical Reader</string>
+    <string name="app_tagline">Read. Explore. Understand.</string>
+    <string name="library_title">Medora</string>
+    <string name="edit">Edit</string>
+    <string name="done">Done</string>
     <string name="import_pdf">Import PDF</string>
     <string name="bookmarks">Bookmarks</string>
+    <string name="history">History</string>
     <string name="settings">Settings</string>
-    <string name="empty_shelf_hint">Tap "Import PDF" below to add your first PDF book</string>
+    <string name="about_medora">About Medora</string>
+    <string name="empty_shelf_hint">Tap "Import PDF" below to add your first medical book or PDF</string>
     <string name="back">Back</string>
     <string name="copy">Copy</string>
     <string name="highlight">Highlight</string>
@@ -19,4 +23,8 @@
     <string name="search_web">Search</string>
     <string name="send_to_app">Send to App…</string>
     <string name="delete_highlight">Remove Highlight</string>
+    <string name="medical_lookup">Medical Lookup</string>
+    <string name="search_images">Images</string>
+    <string name="search_research">Research</string>
+    <string name="educational_disclaimer">Educational reference only — not clinical decision support or medical advice.</string>
 </resources>
