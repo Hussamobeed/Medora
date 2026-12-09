@@ -1,19 +1,14 @@
 package com.shelfcurl.pdf.medical.cache
 
+import android.content.ContentValues
 import android.content.Context
-import androidx.room.Dao
-import androidx.room.Database
-import androidx.room.Entity
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Room
-import androidx.room.RoomDatabase
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-@Entity(tableName = "lookup_cache")
 data class LookupCacheEntity(
-    @PrimaryKey val cacheKey: String,
+    val cacheKey: String,
     val normalizedQuery: String,
     val language: String,
     val payloadJson: String,
@@ -21,18 +16,16 @@ data class LookupCacheEntity(
     val sizeBytes: Int
 )
 
-@Entity(tableName = "search_history")
 data class SearchHistoryEntity(
-    @PrimaryKey val queryKey: String,
+    val queryKey: String,
     val displayQuery: String,
     val bookId: String?,
     val pageIndex: Int?,
     val searchedAtMs: Long
 )
 
-@Entity(tableName = "saved_terms")
 data class SavedTermEntity(
-    @PrimaryKey val termKey: String,
+    val termKey: String,
     val term: String,
     val definition: String,
     val sourceName: String,
@@ -42,9 +35,8 @@ data class SavedTermEntity(
     val savedAtMs: Long
 )
 
-@Entity(tableName = "saved_images")
 data class SavedImageEntity(
-    @PrimaryKey val imageId: String,
+    val imageId: String,
     val term: String,
     val title: String,
     val caption: String,
@@ -57,9 +49,8 @@ data class SavedImageEntity(
     val savedAtMs: Long
 )
 
-@Entity(tableName = "saved_articles")
 data class SavedArticleEntity(
-    @PrimaryKey val articleId: String,
+    val articleId: String,
     val term: String,
     val title: String,
     val authors: String,
@@ -74,79 +65,343 @@ data class SavedArticleEntity(
     val savedAtMs: Long
 )
 
-@Dao
-interface MedicalLookupDao {
-    @Query("SELECT * FROM lookup_cache WHERE cacheKey = :key LIMIT 1")
-    suspend fun getCache(key: String): LookupCacheEntity?
+class MedicalLookupDao(private val dbHelper: MedicalLookupDatabase) {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun putCache(entry: LookupCacheEntity)
+    suspend fun getCache(key: String): LookupCacheEntity? = withContext(Dispatchers.IO) {
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT cacheKey, normalizedQuery, language, payloadJson, updatedAtMs, sizeBytes FROM lookup_cache WHERE cacheKey = ? LIMIT 1",
+            arrayOf(key)
+        ).use { c ->
+            if (!c.moveToFirst()) return@withContext null
+            LookupCacheEntity(
+                cacheKey = c.getString(0),
+                normalizedQuery = c.getString(1),
+                language = c.getString(2),
+                payloadJson = c.getString(3),
+                updatedAtMs = c.getLong(4),
+                sizeBytes = c.getInt(5)
+            )
+        }
+    }
 
-    @Query("SELECT COALESCE(SUM(sizeBytes), 0) FROM lookup_cache")
-    suspend fun totalCacheBytes(): Long
+    suspend fun putCache(entry: LookupCacheEntity): Unit = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply {
+            put("cacheKey", entry.cacheKey)
+            put("normalizedQuery", entry.normalizedQuery)
+            put("language", entry.language)
+            put("payloadJson", entry.payloadJson)
+            put("updatedAtMs", entry.updatedAtMs)
+            put("sizeBytes", entry.sizeBytes)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("lookup_cache", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
-    @Query("SELECT cacheKey FROM lookup_cache ORDER BY updatedAtMs ASC LIMIT :count")
-    suspend fun oldestCacheKeys(count: Int): List<String>
+    suspend fun totalCacheBytes(): Long = withContext(Dispatchers.IO) {
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(sizeBytes), 0) FROM lookup_cache",
+            null
+        ).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+    }
 
-    @Query("DELETE FROM lookup_cache WHERE cacheKey IN (:keys)")
-    suspend fun deleteCacheKeys(keys: List<String>)
+    suspend fun oldestCacheKeys(count: Int): List<String> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<String>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT cacheKey FROM lookup_cache ORDER BY updatedAtMs ASC LIMIT ?",
+            arrayOf(count.toString())
+        ).use { c ->
+            while (c.moveToNext()) list.add(c.getString(0))
+        }
+        list
+    }
 
-    @Query("DELETE FROM lookup_cache")
-    suspend fun clearCache()
+    suspend fun deleteCacheKeys(keys: List<String>): Unit = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext
+        val placeholders = keys.joinToString(",") { "?" }
+        dbHelper.writableDatabase.delete("lookup_cache", "cacheKey IN ($placeholders)", keys.toTypedArray())
+    }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertHistory(entry: SearchHistoryEntity)
+    suspend fun clearCache(): Unit = withContext(Dispatchers.IO) {
+        dbHelper.writableDatabase.delete("lookup_cache", null, null)
+    }
 
-    @Query("SELECT * FROM search_history ORDER BY searchedAtMs DESC LIMIT 50")
-    suspend fun getRecentHistory(): List<SearchHistoryEntity>
+    suspend fun upsertHistory(entry: SearchHistoryEntity): Unit = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply {
+            put("queryKey", entry.queryKey)
+            put("displayQuery", entry.displayQuery)
+            put("bookId", entry.bookId)
+            put("pageIndex", entry.pageIndex)
+            put("searchedAtMs", entry.searchedAtMs)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("search_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
-    @Query("DELETE FROM search_history")
-    suspend fun clearHistory()
+    suspend fun getRecentHistory(): List<SearchHistoryEntity> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<SearchHistoryEntity>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT queryKey, displayQuery, bookId, pageIndex, searchedAtMs FROM search_history ORDER BY searchedAtMs DESC LIMIT 50",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    SearchHistoryEntity(
+                        queryKey = c.getString(0),
+                        displayQuery = c.getString(1),
+                        bookId = if (c.isNull(2)) null else c.getString(2),
+                        pageIndex = if (c.isNull(3)) null else c.getInt(3),
+                        searchedAtMs = c.getLong(4)
+                    )
+                )
+            }
+        }
+        list
+    }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveTerm(entry: SavedTermEntity)
+    suspend fun clearHistory(): Unit = withContext(Dispatchers.IO) {
+        dbHelper.writableDatabase.delete("search_history", null, null)
+    }
 
-    @Query("DELETE FROM saved_terms WHERE termKey = :termKey")
-    suspend fun deleteSavedTerm(termKey: String)
+    suspend fun saveTerm(entry: SavedTermEntity): Unit = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply {
+            put("termKey", entry.termKey)
+            put("term", entry.term)
+            put("definition", entry.definition)
+            put("sourceName", entry.sourceName)
+            put("sourceUrl", entry.sourceUrl)
+            put("bookId", entry.bookId)
+            put("pageIndex", entry.pageIndex)
+            put("savedAtMs", entry.savedAtMs)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("saved_terms", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
-    @Query("SELECT EXISTS(SELECT 1 FROM saved_terms WHERE termKey = :termKey)")
-    suspend fun isTermSaved(termKey: String): Boolean
+    suspend fun deleteSavedTerm(termKey: String): Unit = withContext(Dispatchers.IO) {
+        dbHelper.writableDatabase.delete("saved_terms", "termKey = ?", arrayOf(termKey))
+    }
 
-    @Query("SELECT * FROM saved_terms ORDER BY savedAtMs DESC")
-    suspend fun getSavedTerms(): List<SavedTermEntity>
+    suspend fun isTermSaved(termKey: String): Boolean = withContext(Dispatchers.IO) {
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT EXISTS(SELECT 1 FROM saved_terms WHERE termKey = ?)",
+            arrayOf(termKey)
+        ).use { c ->
+            c.moveToFirst() && c.getInt(0) == 1
+        }
+    }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveImage(entry: SavedImageEntity)
+    suspend fun getSavedTerms(): List<SavedTermEntity> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<SavedTermEntity>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT termKey, term, definition, sourceName, sourceUrl, bookId, pageIndex, savedAtMs FROM saved_terms ORDER BY savedAtMs DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    SavedTermEntity(
+                        termKey = c.getString(0),
+                        term = c.getString(1),
+                        definition = c.getString(2),
+                        sourceName = c.getString(3),
+                        sourceUrl = c.getString(4),
+                        bookId = if (c.isNull(5)) null else c.getString(5),
+                        pageIndex = if (c.isNull(6)) null else c.getInt(6),
+                        savedAtMs = c.getLong(7)
+                    )
+                )
+            }
+        }
+        list
+    }
 
-    @Query("SELECT * FROM saved_images ORDER BY savedAtMs DESC")
-    suspend fun getSavedImages(): List<SavedImageEntity>
+    suspend fun saveImage(entry: SavedImageEntity): Unit = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply {
+            put("imageId", entry.imageId)
+            put("term", entry.term)
+            put("title", entry.title)
+            put("caption", entry.caption)
+            put("thumbnailUrl", entry.thumbnailUrl)
+            put("fullUrl", entry.fullUrl)
+            put("author", entry.author)
+            put("license", entry.license)
+            put("sourceName", entry.sourceName)
+            put("sourceUrl", entry.sourceUrl)
+            put("savedAtMs", entry.savedAtMs)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("saved_images", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
-    @Query("DELETE FROM saved_images WHERE imageId = :id")
-    suspend fun deleteSavedImage(id: String)
+    suspend fun getSavedImages(): List<SavedImageEntity> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<SavedImageEntity>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT imageId, term, title, caption, thumbnailUrl, fullUrl, author, license, sourceName, sourceUrl, savedAtMs FROM saved_images ORDER BY savedAtMs DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    SavedImageEntity(
+                        imageId = c.getString(0),
+                        term = c.getString(1),
+                        title = c.getString(2),
+                        caption = c.getString(3),
+                        thumbnailUrl = c.getString(4),
+                        fullUrl = c.getString(5),
+                        author = c.getString(6),
+                        license = c.getString(7),
+                        sourceName = c.getString(8),
+                        sourceUrl = c.getString(9),
+                        savedAtMs = c.getLong(10)
+                    )
+                )
+            }
+        }
+        list
+    }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveArticle(entry: SavedArticleEntity)
+    suspend fun deleteSavedImage(id: String): Unit = withContext(Dispatchers.IO) {
+        dbHelper.writableDatabase.delete("saved_images", "imageId = ?", arrayOf(id))
+    }
 
-    @Query("SELECT * FROM saved_articles ORDER BY savedAtMs DESC")
-    suspend fun getSavedArticles(): List<SavedArticleEntity>
+    suspend fun saveArticle(entry: SavedArticleEntity): Unit = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply {
+            put("articleId", entry.articleId)
+            put("term", entry.term)
+            put("title", entry.title)
+            put("authors", entry.authors)
+            put("journal", entry.journal)
+            put("year", entry.year)
+            put("abstractText", entry.abstractText)
+            put("pmid", entry.pmid)
+            put("pmcid", entry.pmcid)
+            put("doi", entry.doi)
+            put("sourceUrl", entry.sourceUrl)
+            put("sourceName", entry.sourceName)
+            put("savedAtMs", entry.savedAtMs)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("saved_articles", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
-    @Query("DELETE FROM saved_articles WHERE articleId = :id")
-    suspend fun deleteSavedArticle(id: String)
+    suspend fun getSavedArticles(): List<SavedArticleEntity> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<SavedArticleEntity>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT articleId, term, title, authors, journal, year, abstractText, pmid, pmcid, doi, sourceUrl, sourceName, savedAtMs FROM saved_articles ORDER BY savedAtMs DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    SavedArticleEntity(
+                        articleId = c.getString(0),
+                        term = c.getString(1),
+                        title = c.getString(2),
+                        authors = c.getString(3),
+                        journal = c.getString(4),
+                        year = c.getInt(5),
+                        abstractText = c.getString(6),
+                        pmid = if (c.isNull(7)) null else c.getString(7),
+                        pmcid = if (c.isNull(8)) null else c.getString(8),
+                        doi = if (c.isNull(9)) null else c.getString(9),
+                        sourceUrl = c.getString(10),
+                        sourceName = c.getString(11),
+                        savedAtMs = c.getLong(12)
+                    )
+                )
+            }
+        }
+        list
+    }
+
+    suspend fun deleteSavedArticle(id: String): Unit = withContext(Dispatchers.IO) {
+        dbHelper.writableDatabase.delete("saved_articles", "articleId = ?", arrayOf(id))
+    }
 }
 
-@Database(
-    entities = [
-        LookupCacheEntity::class,
-        SearchHistoryEntity::class,
-        SavedTermEntity::class,
-        SavedImageEntity::class,
-        SavedArticleEntity::class
-    ],
-    version = 1,
-    exportSchema = false
-)
-abstract class MedicalLookupDatabase : RoomDatabase() {
-    abstract fun dao(): MedicalLookupDao
+/**
+ * Lightweight zero-codegen SQLite database for Medora Medical Lookup cache,
+ * search history, and saved medical references.
+ */
+class MedicalLookupDatabase private constructor(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, "medora_lookup.db", null, 1) {
+
+    private val daoInstance by lazy { MedicalLookupDao(this) }
+
+    fun dao(): MedicalLookupDao = daoInstance
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lookup_cache (
+                cacheKey TEXT PRIMARY KEY,
+                normalizedQuery TEXT NOT NULL,
+                language TEXT NOT NULL,
+                payloadJson TEXT NOT NULL,
+                updatedAtMs INTEGER NOT NULL,
+                sizeBytes INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS search_history (
+                queryKey TEXT PRIMARY KEY,
+                displayQuery TEXT NOT NULL,
+                bookId TEXT,
+                pageIndex INTEGER,
+                searchedAtMs INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS saved_terms (
+                termKey TEXT PRIMARY KEY,
+                term TEXT NOT NULL,
+                definition TEXT NOT NULL,
+                sourceName TEXT NOT NULL,
+                sourceUrl TEXT NOT NULL,
+                bookId TEXT,
+                pageIndex INTEGER,
+                savedAtMs INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS saved_images (
+                imageId TEXT PRIMARY KEY,
+                term TEXT NOT NULL,
+                title TEXT NOT NULL,
+                caption TEXT NOT NULL,
+                thumbnailUrl TEXT NOT NULL,
+                fullUrl TEXT NOT NULL,
+                author TEXT NOT NULL,
+                license TEXT NOT NULL,
+                sourceName TEXT NOT NULL,
+                sourceUrl TEXT NOT NULL,
+                savedAtMs INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS saved_articles (
+                articleId TEXT PRIMARY KEY,
+                term TEXT NOT NULL,
+                title TEXT NOT NULL,
+                authors TEXT NOT NULL,
+                journal TEXT NOT NULL,
+                year INTEGER NOT NULL,
+                abstractText TEXT NOT NULL,
+                pmid TEXT,
+                pmcid TEXT,
+                doi TEXT,
+                sourceUrl TEXT NOT NULL,
+                sourceName TEXT NOT NULL,
+                savedAtMs INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     companion object {
         @Volatile
@@ -154,11 +409,7 @@ abstract class MedicalLookupDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): MedicalLookupDatabase {
             return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    MedicalLookupDatabase::class.java,
-                    "medora_lookup.db"
-                ).build().also { instance = it }
+                instance ?: MedicalLookupDatabase(context).also { instance = it }
             }
         }
     }

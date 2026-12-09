@@ -67,7 +67,15 @@ jobs:
           gradle-version: '8.7'
 
       - name: Run Unit Tests
-        run: gradle testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! gradle testDebugUnitTest --stacktrace 2>&1 | tee test.log; then
+            grep -E "^(e: |.*FAILED|.*Exception|.*Error|.*error:)" test.log | head -n 20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Build Signed Release APK
         run: >
