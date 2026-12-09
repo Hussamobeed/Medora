@@ -23,8 +23,9 @@
                 android:id="@+id/ivCover"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:background="#FFFFFF"
                 android:contentDescription="@string/app_name"
-                android:scaleType="centerCrop" />
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/tvDeleteBadge"
@@ -44,13 +45,16 @@
         <TextView
             android:id="@+id/tvBookTitle"
             android:layout_width="match_parent"
-            android:layout_height="22dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:background="#CC161616"
             android:ellipsize="end"
             android:gravity="center"
+            android:includeFontPadding="false"
             android:maxLines="1"
+            android:minHeight="24dp"
             android:paddingHorizontal="6dp"
+            android:paddingVertical="3dp"
             android:textColor="#FFFFFF"
             android:textSize="11sp" />
     </LinearLayout>

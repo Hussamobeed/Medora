@@ -1,0 +1,148 @@
+package com.shelfcurl.pdf.medical.network
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.shelfcurl.pdf.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.w3c.dom.Document
+import org.xml.sax.InputSource
+import java.io.IOException
+import java.io.StringReader
+import java.util.concurrent.TimeUnit
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+
+sealed class HttpFetchResult {
+    data class Success(val body: String) : HttpFetchResult()
+    data class HttpError(val code: Int, val message: String) : HttpFetchResult()
+    data class NetworkFailure(val message: String, val isTimeout: Boolean = false) : HttpFetchResult()
+}
+
+/**
+ * Secure HTTPS-only HTTP client and XXE-safe XML/HTML utilities for medical API providers.
+ */
+object MedicalHttpClient {
+
+    val userAgent: String by lazy {
+        "MedoraSmartMedicalReader/${BuildConfig.VERSION_NAME} (Android; educational-medical-reader)"
+    }
+
+    val sharedClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(14, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun isWifiConnected(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    suspend fun getString(
+        url: String,
+        timeoutSeconds: Long = 12L,
+        maxRetries: Int = 1,
+        acceptHeader: String = "application/json"
+    ): HttpFetchResult = withContext(Dispatchers.IO) {
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            return@withContext HttpFetchResult.NetworkFailure("Only HTTPS endpoints are permitted")
+        }
+
+        val client = sharedClient.newBuilder()
+            .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .build()
+
+        var attempt = 0
+        var backoffMs = 450L
+        while (true) {
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .header("Accept", acceptHeader)
+                    .get()
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    val code = response.code
+                    if (response.isSuccessful) {
+                        val body = response.body?.string().orEmpty()
+                        return@withContext HttpFetchResult.Success(body)
+                    }
+                    if (code == 429) {
+                        return@withContext HttpFetchResult.HttpError(429, "Rate limited")
+                    }
+                    if (code in 500..599 && attempt < maxRetries) {
+                        attempt++
+                    } else {
+                        return@withContext HttpFetchResult.HttpError(code, response.message)
+                    }
+                }
+            } catch (e: IOException) {
+                val isTimeout = e is java.net.SocketTimeoutException
+                if (attempt < maxRetries) {
+                    attempt++
+                } else {
+                    return@withContext HttpFetchResult.NetworkFailure(
+                        e.message ?: "Network error",
+                        isTimeout = isTimeout
+                    )
+                }
+            }
+            delay(backoffMs)
+            backoffMs *= 2
+        }
+    }
+
+    /** Parses external XML strictly with DOCTYPE and XXE disabled. */
+    fun parseXmlSafely(xml: String): Document {
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            isExpandEntityReferences = false
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setFeature("http://xml.org/sax/features/external-general-entities", false)
+            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        }
+        val builder = factory.newDocumentBuilder()
+        return builder.parse(InputSource(StringReader(xml)))
+    }
+
+    /** Strips HTML tags and decodes common entities safely without Android Html/WebView dependencies. */
+    fun sanitizeHtmlText(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw
+            .replace(Regex("<script[^>]*>.*?</script>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
+            .replace(Regex("<style[^>]*>.*?</style>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+}

@@ -18,7 +18,7 @@
 
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="148dp"
+            android:layout_height="172dp"
             android:background="@color/medora_surface_variant">
 
             <ImageView
@@ -26,7 +26,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@string/app_name"
-                android:scaleType="centerCrop" />
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/tvPageBadge"
@@ -59,11 +59,15 @@
         <TextView
             android:id="@+id/tvBookTitle"
             android:layout_width="match_parent"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:ellipsize="end"
             android:gravity="top|start"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="0.95"
             android:maxLines="2"
+            android:minLines="2"
+            android:paddingVertical="4dp"
             android:textColor="@color/medora_text_primary"
             android:textSize="12sp"
             android:textStyle="bold" />

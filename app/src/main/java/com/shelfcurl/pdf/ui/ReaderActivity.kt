@@ -15,16 +15,27 @@ import android.widget.EditText
 import android.widget.PopupMenu
 import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.shelfcurl.pdf.data.LibraryRepository
 import com.shelfcurl.pdf.databinding.ActivityReaderBinding
+import com.shelfcurl.pdf.databinding.ViewMedicalLookupPanelBinding
+import com.shelfcurl.pdf.medical.MedicalLookupViewModel
+import com.shelfcurl.pdf.medical.model.MedicalArticleItem
+import com.shelfcurl.pdf.medical.model.MedicalDefinition
+import com.shelfcurl.pdf.medical.model.MedicalImageItem
+import com.shelfcurl.pdf.medical.model.MedicalLookupTab
 import com.shelfcurl.pdf.model.BookItem
 import com.shelfcurl.pdf.model.HighlightItem
 import com.shelfcurl.pdf.model.NormalizedRect
 import com.shelfcurl.pdf.model.ReaderSettings
 import com.shelfcurl.pdf.pdf.PdfPageEngine
+import com.shelfcurl.pdf.ui.lookup.MedicalLookupBottomSheet
+import com.shelfcurl.pdf.ui.lookup.MedicalLookupPanelController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -38,7 +49,7 @@ import java.util.UUID
  * PDF Reader combining Sidebooks-style 3D page-curl & chrome with
  * App-2-style text selection, highlighting, notes, translation, TTS, and app-forwarding.
  */
-class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, MedicalLookupBottomSheet.HostCallbacks {
 
     companion object {
         const val EXTRA_BOOK_ID = "extra_book_id"
@@ -62,6 +73,11 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var pageLoadJob: Job? = null
 
+    private val lookupViewModel: MedicalLookupViewModel by viewModels()
+    private var sidePanelController: MedicalLookupPanelController? = null
+    private var lastLookupRects: List<NormalizedRect> = emptyList()
+    private var lastLookupText: String = ""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityReaderBinding.inflate(layoutInflater)
@@ -72,6 +88,7 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         setupControls()
+        setupMedicalLookup()
         loadBookFromIntent()
     }
 
@@ -104,6 +121,13 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         binding.btnHighlightsList.setOnClickListener { showHighlightsDialog() }
+        binding.btnTopLookup.setOnClickListener {
+            if (selectedText.isNotBlank()) {
+                openMedicalLookup(selectedText, MedicalLookupTab.OVERVIEW)
+            } else {
+                openMedicalLookup("", MedicalLookupTab.OVERVIEW)
+            }
+        }
 
         binding.btnPrevPage.setOnClickListener {
             binding.pdfView.animatePageTurn(if (settings.rtlReading) 1 else -1)
@@ -177,6 +201,17 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.swatchGreen.setOnClickListener { activeHighlightColor = Color.argb(102, 74, 222, 128) }
         binding.swatchBlue.setOnClickListener { activeHighlightColor = Color.argb(102, 96, 165, 250) }
         binding.swatchPink.setOnClickListener { activeHighlightColor = Color.argb(102, 244, 114, 182) }
+
+        // Medora Medical Lookup selection toolbar actions
+        binding.btnMedicalLookup.setOnClickListener {
+            openMedicalLookup(selectedText, MedicalLookupTab.OVERVIEW)
+        }
+        binding.btnLookupImages.setOnClickListener {
+            openMedicalLookup(selectedText, MedicalLookupTab.IMAGES)
+        }
+        binding.btnLookupResearch.setOnClickListener {
+            openMedicalLookup(selectedText, MedicalLookupTab.RESEARCH)
+        }
 
         // Selection toolbar actions
         binding.btnCopy.setOnClickListener {
@@ -275,6 +310,126 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val words: List<com.shelfcurl.pdf.model.PdfWord>
     )
 
+    private fun setupMedicalLookup() {
+        val lookupEnabled = lookupViewModel.repository.getSettings().enabled
+        binding.rowMedoraLookupActions.visibility = if (lookupEnabled) View.VISIBLE else View.GONE
+        binding.btnTopLookup.visibility = if (lookupEnabled) View.VISIBLE else View.GONE
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                lookupViewModel.uiState.collect { state ->
+                    if (isTabletLayout()) {
+                        if (state.isOpen) {
+                            ensureTabletSidePanel()
+                            binding.lookupSidePanelContainer.visibility = View.VISIBLE
+                            sidePanelController?.render(state)
+                        } else {
+                            binding.lookupSidePanelContainer.visibility = View.GONE
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isTabletLayout(): Boolean = resources.configuration.screenWidthDp >= 600
+
+    private fun ensureTabletSidePanel() {
+        if (sidePanelController != null) return
+        val panelBinding = ViewMedicalLookupPanelBinding.inflate(
+            layoutInflater,
+            binding.lookupSidePanelContainer,
+            true
+        )
+        sidePanelController = MedicalLookupPanelController(
+            binding = panelBinding,
+            context = this,
+            onSearchRequested = { q, refresh ->
+                lookupViewModel.lookup(
+                    rawQuery = q,
+                    bookId = book?.id,
+                    pageIndex = currentPage,
+                    forceRefresh = refresh
+                )
+            },
+            onTabSelected = { lookupViewModel.selectTab(it) },
+            onCategorySelected = { lookupViewModel.selectImageCategory(it) },
+            onSortSelected = { lookupViewModel.setResearchSortOrder(it) },
+            onBookmarkTerm = { lookupViewModel.toggleSaveCurrentTerm(book?.id, currentPage) },
+            onSaveDefinitionToNote = { onSaveDefinitionToCurrentNote(it) },
+            onSaveArticle = { onSaveArticleFromLookup(it) },
+            onImageClicked = { imgs, idx -> onOpenImageGallery(imgs, idx) },
+            onClose = { lookupViewModel.closePanel() }
+        )
+    }
+
+    private fun openMedicalLookup(rawTerm: String, tab: MedicalLookupTab) {
+        if (!lookupViewModel.repository.getSettings().enabled) {
+            Toast.makeText(this, "Medical Lookup is disabled in Settings", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (selectedText.isNotBlank() && selectedRects.isNotEmpty()) {
+            lastLookupText = selectedText
+            lastLookupRects = selectedRects
+        }
+        binding.pdfView.clearSelection()
+        lookupViewModel.lookup(
+            rawQuery = rawTerm,
+            initialTab = tab,
+            bookId = book?.id,
+            pageIndex = currentPage
+        )
+        if (!isTabletLayout()) {
+            val tag = "medora_lookup_sheet"
+            if (supportFragmentManager.findFragmentByTag(tag) == null) {
+                MedicalLookupBottomSheet().show(supportFragmentManager, tag)
+            }
+        }
+    }
+
+    override fun onSaveDefinitionToCurrentNote(def: MedicalDefinition) {
+        val noteText = "${def.title}: ${def.summary.take(360)}\nSource: ${def.sourceName} (${def.sourceUrl})"
+        if (lastLookupRects.isNotEmpty() && lastLookupText.isNotBlank()) {
+            val tealHighlight = Color.argb(95, 20, 184, 166)
+            saveHighlight(lastLookupText, lastLookupRects, tealHighlight, noteText)
+        } else {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Medora Reference", noteText))
+            Toast.makeText(this, "Copied definition (select PDF text first to attach as highlight note)", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onSaveArticleFromLookup(article: MedicalArticleItem) {
+        lifecycleScope.launch {
+            lookupViewModel.repository.saveArticle(article, lookupViewModel.uiState.value.normalizedQuery)
+            Toast.makeText(this@ReaderActivity, "Saved article reference", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onOpenImageGallery(images: List<MedicalImageItem>, index: Int) {
+        val item = images.getOrNull(index) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(item.title)
+            .setMessage("${item.caption}\n\nAuthor: ${item.author}\nLicense: ${item.license}\nSource: ${item.sourceName}")
+            .setPositiveButton("Open Source") { _, _ ->
+                if (item.sourceUrl.startsWith("https://", ignoreCase = true)) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl)))
+                }
+            }
+            .setNeutralButton("Save Image Ref") { _, _ ->
+                lifecycleScope.launch {
+                    lookupViewModel.repository.saveImage(item, lookupViewModel.uiState.value.normalizedQuery)
+                    Toast.makeText(this@ReaderActivity, "Saved image reference", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    override fun getActiveBookId(): String? = book?.id
+
+    override fun getActivePageIndex(): Int = currentPage
+
     private fun positionSelectionToolbar(anchor: RectF?) {
         val bar = binding.selectionToolbar
         if (anchor == null || selectedText.isBlank()) {
@@ -283,10 +438,12 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         bar.visibility = View.VISIBLE
         bar.post {
-            val maxX = (binding.root.width - bar.width - 16).coerceAtLeast(16)
+            val paneW = binding.readerPane.width
+            val paneH = binding.readerPane.height
+            val maxX = (paneW - bar.width - 16).coerceAtLeast(16)
             val x = (anchor.centerX() - bar.width / 2f).toInt().coerceIn(16, maxX)
             val aboveY = (anchor.top - bar.height - 24).toInt()
-            val y = if (aboveY > 120) aboveY else (anchor.bottom + 44).toInt().coerceAtMost(binding.root.height - bar.height - 140)
+            val y = if (aboveY > 120) aboveY else (anchor.bottom + 44).toInt().coerceAtMost((paneH - bar.height - 140).coerceAtLeast(120))
             bar.x = x.toFloat()
             bar.y = y.toFloat()
         }
