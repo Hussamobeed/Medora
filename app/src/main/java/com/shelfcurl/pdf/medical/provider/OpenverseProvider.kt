@@ -1,0 +1,115 @@
+package com.shelfcurl.pdf.medical.provider
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.shelfcurl.pdf.medical.model.MedicalImageItem
+import com.shelfcurl.pdf.medical.model.ProviderId
+import com.shelfcurl.pdf.medical.model.ProviderSnapshot
+import com.shelfcurl.pdf.medical.model.ProviderStatus
+import com.shelfcurl.pdf.medical.network.HttpFetchResult
+import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import java.net.URLEncoder
+
+/**
+ * Searches openly licensed educational and anatomical images via the official
+ * Openverse REST API (anonymous access, honoring 429 limits, zero secrets).
+ */
+class OpenverseProvider(
+    private val endpointUrl: String = "https://api.openverse.org/v1/images/"
+) : MedicalSearchProvider {
+
+    override val id: ProviderId = ProviderId.OPENVERSE
+
+    override suspend fun search(request: MedicalSearchRequest): ProviderSnapshot {
+        val pageSize = request.settings.maxResultsPerProvider.coerceIn(4, 20)
+        val page = (request.pageOffset + 1).coerceAtLeast(1)
+        val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
+        val encoded = URLEncoder.encode(baseTerm, "UTF-8")
+        val url = "$endpointUrl?q=$encoded&page=$page&page_size=$pageSize"
+
+        return when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 11)) {
+            is HttpFetchResult.Success -> {
+                val images = parseOpenverseJson(res.body)
+                if (images.isEmpty()) {
+                    ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Openverse images")
+                } else {
+                    ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
+                }
+            }
+            is HttpFetchResult.HttpError -> {
+                if (res.code == 429) {
+                    ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Openverse rate limit reached")
+                } else {
+                    ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
+                }
+            }
+            is HttpFetchResult.NetworkFailure -> {
+                ProviderSnapshot(
+                    id,
+                    ProviderStatus.UNAVAILABLE,
+                    if (res.isTimeout) "Connection timed out" else "Unreachable"
+                )
+            }
+        }
+    }
+
+    companion object {
+        fun parseOpenverseJson(json: String): List<MedicalImageItem> {
+            return runCatching {
+                val root = JsonParser.parseString(json).asJsonObject
+                val results = root.getAsJsonArray("results") ?: return emptyList()
+                val items = mutableListOf<MedicalImageItem>()
+
+                for (el in results) {
+                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                    val fullUrl = obj.optString("url")
+                    if (!fullUrl.startsWith("https://")) continue
+
+                    val thumbUrl = obj.optString("thumbnail").takeIf { it.startsWith("https://") } ?: fullUrl
+                    val id = obj.optString("id").ifBlank { fullUrl.hashCode().toString() }
+                    val title = MedicalHttpClient.sanitizeHtmlText(obj.optString("title")).ifBlank { "Openverse Image" }
+                    val creator = MedicalHttpClient.sanitizeHtmlText(obj.optString("creator")).ifBlank { "Openverse creator" }
+                    val license = obj.optString("license").uppercase()
+                    val licenseVer = obj.optString("license_version")
+                    val licenseLabel = if (licenseVer.isNotBlank()) "$license $licenseVer" else license.ifBlank { "Open License" }
+                    val source = obj.optString("source").ifBlank { "Openverse" }
+                    val landingUrl = obj.optString("foreign_landing_url").takeIf { it.startsWith("https://") } ?: fullUrl
+
+                    val tagNames = buildString {
+                        obj.getAsJsonArray("tags")?.forEach { tagEl ->
+                            val t = tagEl.takeIf { it.isJsonObject }?.asJsonObject?.optString("name").orEmpty()
+                            if (t.isNotBlank()) append(t).append(' ')
+                        }
+                    }
+                    val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(title, "", tagNames)
+
+                    items.add(
+                        MedicalImageItem(
+                            id = "openverse_$id",
+                            title = title,
+                            caption = title,
+                            thumbnailUrl = thumbUrl,
+                            fullUrl = fullUrl,
+                            width = obj.optInt("width", 0),
+                            height = obj.optInt("height", 0),
+                            author = creator,
+                            license = licenseLabel,
+                            sourceName = "Openverse ($source)",
+                            sourceUrl = landingUrl,
+                            provider = ProviderId.OPENVERSE,
+                            categories = categories,
+                            canSaveLocally = true
+                        )
+                    )
+                }
+                items
+            }.getOrDefault(emptyList())
+        }
+
+        private fun JsonObject.optString(member: String, default: String = ""): String =
+            get(member)?.takeIf { it.isJsonPrimitive }?.asString ?: default
+
+        private fun JsonObject.optInt(member: String, default: Int = 0): Int =
+            get(member)?.takeIf { it.isJsonPrimitive }?.asInt ?: default
+    }
+}

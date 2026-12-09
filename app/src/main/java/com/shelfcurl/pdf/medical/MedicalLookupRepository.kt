@@ -19,8 +19,11 @@ import com.shelfcurl.pdf.medical.model.ProviderSnapshot
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.RelatedTermItem
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.provider.EuropePmcProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
+import com.shelfcurl.pdf.medical.provider.OpenverseProvider
+import com.shelfcurl.pdf.medical.provider.PubMedProvider
 import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
 import com.shelfcurl.pdf.medical.provider.WikipediaProvider
 import com.shelfcurl.pdf.medical.search.QueryNormalizer
@@ -42,7 +45,10 @@ class MedicalLookupRepository(
     private val context: Context,
     private val providers: List<MedicalSearchProvider> = listOf(
         WikipediaProvider(),
-        WikimediaCommonsProvider()
+        WikimediaCommonsProvider(),
+        OpenverseProvider(),
+        EuropePmcProvider(),
+        PubMedProvider()
     )
 ) {
 

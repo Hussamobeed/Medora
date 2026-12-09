@@ -36,6 +36,7 @@ import com.shelfcurl.pdf.model.ReaderSettings
 import com.shelfcurl.pdf.pdf.PdfPageEngine
 import com.shelfcurl.pdf.ui.lookup.MedicalLookupBottomSheet
 import com.shelfcurl.pdf.ui.lookup.MedicalLookupPanelController
+import com.shelfcurl.pdf.ui.viewer.MedicalImageViewerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -407,23 +408,13 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
     }
 
     override fun onOpenImageGallery(images: List<MedicalImageItem>, index: Int) {
-        val item = images.getOrNull(index) ?: return
-        AlertDialog.Builder(this)
-            .setTitle(item.title)
-            .setMessage("${item.caption}\n\nAuthor: ${item.author}\nLicense: ${item.license}\nSource: ${item.sourceName}")
-            .setPositiveButton("Open Source") { _, _ ->
-                if (item.sourceUrl.startsWith("https://", ignoreCase = true)) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl)))
-                }
-            }
-            .setNeutralButton("Save Image Ref") { _, _ ->
-                lifecycleScope.launch {
-                    lookupViewModel.repository.saveImage(item, lookupViewModel.uiState.value.normalizedQuery)
-                    Toast.makeText(this@ReaderActivity, "Saved image reference", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Close", null)
-            .show()
+        if (images.isEmpty()) return
+        MedicalImageViewerActivity.launch(
+            context = this,
+            images = images,
+            startIndex = index,
+            term = lookupViewModel.uiState.value.normalizedQuery
+        )
     }
 
     override fun getActiveBookId(): String? = book?.id
