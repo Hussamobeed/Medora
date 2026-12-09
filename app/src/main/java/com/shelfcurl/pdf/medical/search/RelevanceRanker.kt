@@ -33,8 +33,10 @@ object RelevanceRanker {
         return images.sortedByDescending { img ->
             var score = 0.0
             val hay = "${img.title} ${img.caption}".lowercase()
+            if (HumanMedicalFilter.isNonHumanContent(hay)) score -= 100.0
+            if (HumanMedicalFilter.hasHumanMedicalSignal(hay)) score += 15.0
             if (terms.any { hay.contains(it) }) score += 40.0
-            if (ImageCategory.ANATOMY in img.categories || ImageCategory.SURGICAL in img.categories || ImageCategory.ENDOSCOPY in img.categories) {
+            if (ImageCategory.ANATOMY in img.categories || ImageCategory.SURGICAL in img.categories || ImageCategory.ENDOSCOPY in img.categories || ImageCategory.CADAVERIC in img.categories) {
                 score += 18.0
             }
             if (img.provider == ProviderId.WIKIMEDIA_COMMONS) score += 8.0
@@ -54,6 +56,7 @@ object RelevanceRanker {
             var score = 0.0
             val titleLower = art.title.lowercase()
             val absLower = art.abstractText.lowercase()
+            if (HumanMedicalFilter.isNonHumanContent("$titleLower $absLower")) score -= 100.0
             if (terms.any { titleLower.contains(it) }) score += 50.0
             if (terms.any { absLower.contains(it) }) score += 20.0
             if (art.abstractText.isNotBlank()) score += 15.0

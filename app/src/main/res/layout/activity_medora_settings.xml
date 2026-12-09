@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/medora_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/medora_navy"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp">
+
+        <TextView
+            android:id="@+id/btnSettingsBack"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:text="@string/back"
+            android:textColor="#F8FAFC"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Medora Settings"
+            android:textColor="#F8FAFC"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="48dp"
+            android:layout_height="1dp" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <!-- Section: Appearance & Reading -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="APPEARANCE &amp; READING"
+                android:textColor="@color/medora_teal_dark"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@color/medora_surface"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/rowAppTheme"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/rowLibraryStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchPageCurl"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="3D Paper Page-Curl Animation"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchRtlReading"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Right-to-Left Page Direction"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/rowTranslateLang"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- Section: Medical Lookup -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="MEDORA MEDICAL LOOKUP"
+                android:textColor="@color/medora_teal_dark"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@color/medora_surface"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchLookupEnabled"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Enable Medical Lookup"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/rowDefaultTab"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/rowSearchLang"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchHighQualityImages"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="High-Quality Image Thumbnails"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchWifiOnlyHd"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Wi-Fi Only for Full-Resolution Images"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/rowResultCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/rowCacheLimit"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- Section: Providers (Regional Compatibility) -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="MEDICAL PROVIDERS (REGIONAL CONTROL)"
+                android:textColor="@color/medora_teal_dark"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@color/medora_surface"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchWikipedia"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="Wikipedia (Definitions &amp; Overview)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchWikimedia"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="Wikimedia Commons (Anatomical Images)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchOpenverse"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="Openverse (Openly Licensed Media)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchEuropePmc"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="Europe PMC (Literature &amp; OA Figures)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchPubMed"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="PubMed / NCBI (Peer-Reviewed Abstracts)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchOntologies"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="Medical Ontologies (FMA / Uberon / MeSH)"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Section: Storage, Privacy, Updates & About -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="STORAGE, PRIVACY &amp; UPDATES"
+                android:textColor="@color/medora_teal_dark"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="24dp"
+                android:background="@color/medora_surface"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/btnClearSearchHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:text="Clear Medical Search History"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnClearLookupCache"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:text="Clear Offline Medical Cache"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnPrivacyInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:text="Privacy &amp; Source Attribution Info"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnCheckUpdates"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/dialog_btn_positive"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnAboutMedora"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:text="About Medora"
+                    android:textColor="@color/medora_text_primary"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+</LinearLayout>

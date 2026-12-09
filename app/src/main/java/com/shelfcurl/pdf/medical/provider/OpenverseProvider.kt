@@ -2,12 +2,14 @@ package com.shelfcurl.pdf.medical.provider
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.shelfcurl.pdf.medical.model.ImageCategory
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.model.ProviderSnapshot
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
 import java.net.URLEncoder
 
 /**
@@ -24,12 +26,13 @@ class OpenverseProvider(
         val pageSize = request.settings.maxResultsPerProvider.coerceIn(4, 20)
         val page = (request.pageOffset + 1).coerceAtLeast(1)
         val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val encoded = URLEncoder.encode(baseTerm, "UTF-8")
+        val targetedQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
+        val encoded = URLEncoder.encode(targetedQuery, "UTF-8")
         val url = "$endpointUrl?q=$encoded&page=$page&page_size=$pageSize"
 
         return when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 11)) {
             is HttpFetchResult.Success -> {
-                val images = parseOpenverseJson(res.body)
+                val images = parseOpenverseJson(res.body, request.categoryFilter)
                 if (images.isEmpty()) {
                     ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Openverse images")
                 } else {
@@ -54,7 +57,10 @@ class OpenverseProvider(
     }
 
     companion object {
-        fun parseOpenverseJson(json: String): List<MedicalImageItem> {
+        fun parseOpenverseJson(
+            json: String,
+            requestedCategory: ImageCategory = ImageCategory.ALL
+        ): List<MedicalImageItem> {
             return runCatching {
                 val root = JsonParser.parseString(json).asJsonObject
                 val results = root.getAsJsonArray("results") ?: return emptyList()
@@ -81,7 +87,14 @@ class OpenverseProvider(
                             if (t.isNotBlank()) append(t).append(' ')
                         }
                     }
-                    val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(title, "", tagNames)
+                    val combinedText = "$title $tagNames"
+                    if (HumanMedicalFilter.isNonHumanContent(combinedText)) continue
+                    if (!HumanMedicalFilter.hasHumanMedicalSignal(combinedText)) continue
+
+                    val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(title, "", tagNames).toMutableSet()
+                    if (requestedCategory != ImageCategory.ALL) {
+                        categories.add(requestedCategory)
+                    }
 
                     items.add(
                         MedicalImageItem(

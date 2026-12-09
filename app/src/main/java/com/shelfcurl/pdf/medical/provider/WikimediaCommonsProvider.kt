@@ -9,6 +9,7 @@ import com.shelfcurl.pdf.medical.model.ProviderSnapshot
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
 import java.net.URLEncoder
 
 /**
@@ -25,8 +26,9 @@ class WikimediaCommonsProvider(
         val limit = request.settings.maxResultsPerProvider.coerceIn(4, 20)
         val thumbWidth = if (request.settings.highQualityImages) 720 else 420
         val offset = (request.pageOffset * limit).coerceAtLeast(0)
-        val queryTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val encoded = URLEncoder.encode(queryTerm, "UTF-8")
+        val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
+        val targetedQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
+        val encoded = URLEncoder.encode(targetedQuery, "UTF-8")
 
         val url = "$endpointUrl?action=query&generator=search&gsrnamespace=6" +
             "&gsrsearch=$encoded&gsrlimit=$limit&gsroffset=$offset" +
@@ -34,7 +36,7 @@ class WikimediaCommonsProvider(
 
         return when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12)) {
             is HttpFetchResult.Success -> {
-                val images = parseCommonsJson(res.body)
+                val images = parseCommonsJson(res.body, request.categoryFilter)
                 if (images.isEmpty()) {
                     ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Wikimedia Commons images")
                 } else {
@@ -59,7 +61,10 @@ class WikimediaCommonsProvider(
     }
 
     companion object {
-        fun parseCommonsJson(json: String): List<MedicalImageItem> {
+        fun parseCommonsJson(
+            json: String,
+            requestedCategory: ImageCategory = ImageCategory.ALL
+        ): List<MedicalImageItem> {
             return runCatching {
                 val root = JsonParser.parseString(json).asJsonObject
                 val pages = root.optObj("query")?.optObj("pages") ?: return emptyList()
@@ -98,7 +103,13 @@ class WikimediaCommonsProvider(
                     )
 
                     val displayTitle = objectName.ifBlank { rawTitle.substringBeforeLast('.') }
-                    val categories = classifyFromVerifiedMetadata(displayTitle, description, categoriesRaw)
+                    val combinedText = "$displayTitle $description $categoriesRaw"
+                    if (HumanMedicalFilter.isNonHumanContent(combinedText)) continue
+
+                    val categories = classifyFromVerifiedMetadata(displayTitle, description, categoriesRaw).toMutableSet()
+                    if (requestedCategory != ImageCategory.ALL && HumanMedicalFilter.hasHumanMedicalSignal(combinedText)) {
+                        categories.add(requestedCategory)
+                    }
 
                     items.add(
                         MedicalImageItem(
@@ -123,7 +134,7 @@ class WikimediaCommonsProvider(
             }.getOrDefault(emptyList())
         }
 
-        /** Assigns image filter categories strictly when explicit keywords appear in authoritative metadata. */
+        /** Assigns image filter categories strictly when explicit human-medical keywords appear in authoritative metadata. */
         fun classifyFromVerifiedMetadata(
             title: String,
             caption: String,
@@ -131,25 +142,41 @@ class WikimediaCommonsProvider(
         ): Set<ImageCategory> {
             val combined = "$title $caption $metadataCategories".lowercase()
             val tags = mutableSetOf(ImageCategory.ALL)
-            if (containsAny(combined, "anatomy", "anatomical", "gray's", "diagram", "illustration", "nerve", "artery", "muscle", "bone")) {
+            if (HumanMedicalFilter.isNonHumanContent(combined)) return tags
+
+            if (containsAny(
+                    combined,
+                    "human anatomy", "anatomical", "gray's", "sobotta", "netter",
+                    "anatomical diagram", "medical illustration", "ossicle",
+                    "cranial nerve", "artery", "vein", "plexus", "temporal bone",
+                    "middle ear", "nasal cavity", "larynx", "heart valve", "glomerulus",
+                    "tympanic", "cochlea"
+                )
+            ) {
                 tags.add(ImageCategory.ANATOMY)
             }
-            if (containsAny(combined, "cadaver", "cadaveric", "dissection", "prosection")) {
+            if (containsAny(
+                    combined,
+                    "cadaver", "cadaveric", "dissection", "prosection",
+                    "anatomical specimen", "wet specimen", "plastinated",
+                    "autopsy", "postmortem", "gross anatomy", "preserved specimen", "corpse"
+                )
+            ) {
                 tags.add(ImageCategory.CADAVERIC)
             }
-            if (containsAny(combined, "computed tomography", "ct scan", "hrct", "ct-scan")) {
+            if (containsAny(combined, "computed tomography", "ct scan", "hrct", "ct-scan", "axial ct", "coronal ct", "radiograph")) {
                 tags.add(ImageCategory.CT)
             }
-            if (containsAny(combined, "magnetic resonance", "mri", "t1-weighted", "t2-weighted", "flair")) {
+            if (containsAny(combined, "magnetic resonance", "mri", "t1-weighted", "t2-weighted", "flair", "mr imaging")) {
                 tags.add(ImageCategory.MRI)
             }
-            if (containsAny(combined, "histology", "histological", "h&e", "micrograph", "pathology slide", "stain")) {
+            if (containsAny(combined, "histology", "histological", "h&e", "micrograph", "histopathology", "hematoxylin", "eosin", "pathology slide", "microscopy")) {
                 tags.add(ImageCategory.HISTOLOGY)
             }
-            if (containsAny(combined, "endoscopy", "endoscopic", "otoscopy", "otoscopic", "laryngoscopy", "rhinoscopy")) {
+            if (containsAny(combined, "endoscopy", "endoscopic", "otoscopy", "otoscopic", "laryngoscopy", "rhinoscopy", "bronchoscopy", "laparoscopy")) {
                 tags.add(ImageCategory.ENDOSCOPY)
             }
-            if (containsAny(combined, "surgery", "surgical", "intraoperative", "operation", "tympanoplasty", "mastoidectomy")) {
+            if (containsAny(combined, "surgery", "surgical", "intraoperative", "tympanoplasty", "mastoidectomy", "myringoplasty", "sinus surgery", "resection", "operative")) {
                 tags.add(ImageCategory.SURGICAL)
             }
             return tags

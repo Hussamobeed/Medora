@@ -13,10 +13,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import com.shelfcurl.pdf.BuildConfig
 import com.shelfcurl.pdf.R
-import com.shelfcurl.pdf.ShelfApplication
 import com.shelfcurl.pdf.data.LibraryRepository
 import com.shelfcurl.pdf.databinding.ActivityBookshelfBinding
 import com.shelfcurl.pdf.model.BookItem
+import com.shelfcurl.pdf.ui.lookup.MedicalHistoryActivity
 import com.shelfcurl.pdf.update.GitHubUpdateManager
 import com.shelfcurl.pdf.update.UpdateDialogHelper
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +85,12 @@ class BookshelfActivity : AppCompatActivity() {
         }
 
         binding.btnAllBookmarks.setOnClickListener { showAllBookmarksDialog() }
-        binding.btnShelfSettings.setOnClickListener { showSettingsDialog() }
+        binding.btnMedicalHistory.setOnClickListener {
+            startActivity(Intent(this, MedicalHistoryActivity::class.java))
+        }
+        binding.btnShelfSettings.setOnClickListener {
+            startActivity(Intent(this, MedoraSettingsActivity::class.java))
+        }
     }
 
     override fun onResume() {

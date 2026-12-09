@@ -88,6 +88,7 @@ class MedicalLookupPanelController(
         ImageCategory.values().forEach { category ->
             val chip = Chip(context).apply {
                 text = category.label
+                tag = category
                 isCheckable = true
                 isChecked = category == ImageCategory.ALL
                 setOnClickListener { onCategorySelected(category) }
@@ -196,6 +197,13 @@ class MedicalLookupPanelController(
 
         // Images tab
         val allImages = res?.images.orEmpty()
+        for (idx in 0 until binding.chipGroupImageCategories.childCount) {
+            val chip = binding.chipGroupImageCategories.getChildAt(idx) as? Chip ?: continue
+            val cat = chip.tag as? ImageCategory ?: continue
+            val count = if (cat == ImageCategory.ALL) allImages.size else allImages.count { cat in it.categories }
+            chip.text = if (count > 0) "${cat.label} ($count)" else cat.label
+            chip.isChecked = cat == state.selectedCategory
+        }
         val filteredImages = if (state.selectedCategory == ImageCategory.ALL) {
             allImages
         } else {

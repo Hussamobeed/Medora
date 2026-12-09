@@ -26,10 +26,17 @@ class PubMedProvider(
     override suspend fun search(request: MedicalSearchRequest): ProviderSnapshot {
         val retMax = request.settings.maxResultsPerProvider.coerceIn(5, 20)
         val term = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val encoded = URLEncoder.encode(term, "UTF-8")
-
-        val searchUrl = "$baseUrl/esearch.fcgi?db=pubmed&term=$encoded&retmax=$retMax&retmode=json&tool=MedoraSmartMedicalReader"
-        val searchRes = throttledGet(searchUrl, "application/json")
+        val humanBiasedTerm = "($term) AND (humans[MeSH Terms] OR clinical[Title/Abstract] OR anatomy[Title/Abstract])"
+        var searchRes = throttledGet(
+            "$baseUrl/esearch.fcgi?db=pubmed&term=${URLEncoder.encode(humanBiasedTerm, "UTF-8")}&retmax=$retMax&retmode=json&tool=MedoraSmartMedicalReader",
+            "application/json"
+        )
+        if (searchRes is HttpFetchResult.Success && parseEsearchPmids(searchRes.body).isEmpty()) {
+            searchRes = throttledGet(
+                "$baseUrl/esearch.fcgi?db=pubmed&term=${URLEncoder.encode(term, "UTF-8")}&retmax=$retMax&retmode=json&tool=MedoraSmartMedicalReader",
+                "application/json"
+            )
+        }
         return when (searchRes) {
             is HttpFetchResult.Success -> {
                 val pmids = parseEsearchPmids(searchRes.body)

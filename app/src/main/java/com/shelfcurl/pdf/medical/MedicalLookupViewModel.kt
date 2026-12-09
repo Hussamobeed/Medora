@@ -9,6 +9,7 @@ import com.shelfcurl.pdf.medical.model.MedicalLookupUiState
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.ResearchSortOrder
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.search.DuplicateDetector
 import com.shelfcurl.pdf.medical.search.QueryNormalizer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +83,26 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
 
     fun selectImageCategory(category: ImageCategory) {
         _uiState.update { it.copy(selectedCategory = category) }
+        val state = _uiState.value
+        val term = state.normalizedQuery
+        if (category == ImageCategory.ALL || term.isBlank()) return
+        val existingCount = state.result?.images?.count { category in it.categories } ?: 0
+        if (existingCount >= 2) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val extra = repository.fetchCategoryImages(term, category)
+            _uiState.update { cur ->
+                val curRes = cur.result
+                val mergedRes = if (curRes != null && extra.isNotEmpty()) {
+                    val combined = DuplicateDetector.deduplicateImages(curRes.images + extra)
+                    curRes.copy(images = combined)
+                } else {
+                    curRes
+                }
+                cur.copy(isLoading = false, result = mergedRes)
+            }
+        }
     }
 
     fun setResearchSortOrder(order: ResearchSortOrder) {

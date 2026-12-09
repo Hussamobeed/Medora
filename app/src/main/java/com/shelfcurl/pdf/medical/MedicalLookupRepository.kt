@@ -8,16 +8,14 @@ import com.shelfcurl.pdf.medical.cache.SavedArticleEntity
 import com.shelfcurl.pdf.medical.cache.SavedImageEntity
 import com.shelfcurl.pdf.medical.cache.SavedTermEntity
 import com.shelfcurl.pdf.medical.cache.SearchHistoryEntity
-import com.shelfcurl.pdf.medical.model.AbbreviationCandidate
+import com.shelfcurl.pdf.medical.model.ImageCategory
 import com.shelfcurl.pdf.medical.model.MedicalArticleItem
-import com.shelfcurl.pdf.medical.model.MedicalDefinition
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.model.MedicalLookupResult
 import com.shelfcurl.pdf.medical.model.MedicalLookupSettings
 import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.model.ProviderSnapshot
 import com.shelfcurl.pdf.medical.model.ProviderStatus
-import com.shelfcurl.pdf.medical.model.RelatedTermItem
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.provider.EuropePmcProvider
 import com.shelfcurl.pdf.medical.provider.MedicalOntologyProvider
@@ -27,8 +25,10 @@ import com.shelfcurl.pdf.medical.provider.OpenverseProvider
 import com.shelfcurl.pdf.medical.provider.PubMedProvider
 import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
 import com.shelfcurl.pdf.medical.provider.WikipediaProvider
+import com.shelfcurl.pdf.medical.search.DuplicateDetector
 import com.shelfcurl.pdf.medical.search.MedicalQueryExpander
 import com.shelfcurl.pdf.medical.search.QueryNormalizer
+import com.shelfcurl.pdf.medical.search.RelevanceRanker
 import com.shelfcurl.pdf.medical.search.ResultAggregator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -293,6 +293,37 @@ class MedicalLookupRepository(
             savedAtMs = System.currentTimeMillis()
         )
     )
+
+    suspend fun fetchCategoryImages(
+        normalizedQuery: String,
+        category: ImageCategory
+    ): List<MedicalImageItem> {
+        if (normalizedQuery.isBlank() || category == ImageCategory.ALL) return emptyList()
+        if (!MedicalHttpClient.isNetworkAvailable(context)) return emptyList()
+        val settings = getSettings()
+        val imageProviders = providers.filter {
+            (it.id == ProviderId.WIKIMEDIA_COMMONS || it.id == ProviderId.OPENVERSE) &&
+                settings.isProviderEnabled(it.id)
+        }
+        if (imageProviders.isEmpty()) return emptyList()
+
+        val req = MedicalSearchRequest(
+            normalizedQuery = normalizedQuery,
+            expandedQueries = MedicalQueryExpander.expandQueries(normalizedQuery),
+            settings = settings,
+            categoryFilter = category
+        )
+        val collected = mutableListOf<MedicalImageItem>()
+        coroutineScope {
+            imageProviders.map { p ->
+                async { runCatching { p.search(req).images }.getOrDefault(emptyList()) }
+            }.awaitAll().forEach { collected.addAll(it) }
+        }
+        return RelevanceRanker.rankImages(
+            DuplicateDetector.deduplicateImages(collected),
+            req.expandedQueries
+        )
+    }
 
     suspend fun clearCache() = dao.clearCache()
     suspend fun clearHistory() = dao.clearHistory()

@@ -6,7 +6,9 @@ import com.shelfcurl.pdf.medical.model.MedicalDefinition
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.provider.MedicalOntologyProvider
+import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
 import com.shelfcurl.pdf.medical.search.DuplicateDetector
+import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
 import com.shelfcurl.pdf.medical.search.MedicalQueryExpander
 import com.shelfcurl.pdf.medical.search.QueryNormalizer
 import com.shelfcurl.pdf.medical.search.RelevanceRanker
@@ -125,5 +127,47 @@ class MedicalSearchIntelligenceTest {
         terms.forEach { t ->
             assertEquals(t, QueryNormalizer.normalize("  $t  "))
         }
+    }
+
+    @Test
+    fun filtersOutAnimalAndUnrelatedImagesAndClassifiesHumanCategories() {
+        assertTrue(HumanMedicalFilter.isNonHumanContent("Equine temporal bone horse anatomy"))
+        assertTrue(HumanMedicalFilter.isNonHumanContent("Zebrafish inner ear otolith"))
+        assertTrue(HumanMedicalFilter.isNonHumanContent("Vintage bicycle schematic"))
+
+        val cadaverJson = """
+            {
+              "query": {
+                "pages": {
+                  "1": {
+                    "title": "File:Human_temporal_bone_dissection.jpg",
+                    "imageinfo": [{
+                      "url": "https://upload.wikimedia.org/cadaver.jpg",
+                      "mime": "image/jpeg",
+                      "extmetadata": {
+                        "ImageDescription": {"value": "Human cadaveric dissection of the facial recess and incus."},
+                        "Categories": {"value": "Human anatomy dissections"}
+                      }
+                    }]
+                  },
+                  "2": {
+                    "title": "File:Horse_incus_bone.jpg",
+                    "imageinfo": [{
+                      "url": "https://upload.wikimedia.org/horse.jpg",
+                      "mime": "image/jpeg",
+                      "extmetadata": {
+                        "ImageDescription": {"value": "Equine middle ear incus of a horse."}
+                      }
+                    }]
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val parsed = WikimediaCommonsProvider.parseCommonsJson(cadaverJson, ImageCategory.CADAVERIC)
+        assertEquals(1, parsed.size)
+        assertTrue(ImageCategory.CADAVERIC in parsed[0].categories)
+        assertTrue(ImageCategory.ANATOMY in parsed[0].categories)
     }
 }

@@ -8,6 +8,7 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.RelatedTermItem
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
 import java.net.URLEncoder
 
 /**
@@ -29,7 +30,7 @@ class MedicalOntologyProvider(
         var anySuccess = false
         var lastError: ProviderSnapshot? = null
 
-        val olsUrl = "$olsBaseUrl/search?q=$encoded&ontology=uberon,fma&rows=5"
+        val olsUrl = "$olsBaseUrl/search?q=$encoded&ontology=fma,uberon&rows=5"
         when (val olsRes = MedicalHttpClient.getString(olsUrl, timeoutSeconds = 10, maxRetries = 0)) {
             is HttpFetchResult.Success -> {
                 anySuccess = true
@@ -67,7 +68,13 @@ class MedicalOntologyProvider(
         }
 
         val uniqueRelated = related
-            .filter { it.term.isNotBlank() && !it.term.equals(request.normalizedQuery, ignoreCase = true) }
+            .filter {
+                it.term.isNotBlank() &&
+                    !it.term.equals(request.normalizedQuery, ignoreCase = true) &&
+                    !HumanMedicalFilter.isNonHumanContent(it.term) &&
+                    !it.term.equals("quadrate", ignoreCase = true) &&
+                    !it.term.equals("columella", ignoreCase = true)
+            }
             .distinctBy { it.term.lowercase() }
 
         return when {

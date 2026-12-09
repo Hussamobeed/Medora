@@ -55,6 +55,14 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <activity
+            android:name=".ui.lookup.MedicalHistoryActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.MedoraSettingsActivity"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
