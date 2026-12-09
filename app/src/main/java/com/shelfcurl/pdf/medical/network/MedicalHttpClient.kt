@@ -72,9 +72,8 @@ object MedicalHttpClient {
             .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .build()
 
-        var attempt = 0
         var backoffMs = 450L
-        while (true) {
+        for (attempt in 0..maxRetries) {
             try {
                 val request = Request.Builder()
                     .url(url)
@@ -92,17 +91,13 @@ object MedicalHttpClient {
                     if (code == 429) {
                         return@withContext HttpFetchResult.HttpError(429, "Rate limited")
                     }
-                    if (code in 500..599 && attempt < maxRetries) {
-                        attempt++
-                    } else {
+                    if (code !in 500..599 || attempt >= maxRetries) {
                         return@withContext HttpFetchResult.HttpError(code, response.message)
                     }
                 }
             } catch (e: IOException) {
                 val isTimeout = e is java.net.SocketTimeoutException
-                if (attempt < maxRetries) {
-                    attempt++
-                } else {
+                if (attempt >= maxRetries) {
                     return@withContext HttpFetchResult.NetworkFailure(
                         e.message ?: "Network error",
                         isTimeout = isTimeout
@@ -112,6 +107,7 @@ object MedicalHttpClient {
             delay(backoffMs)
             backoffMs *= 2
         }
+        HttpFetchResult.NetworkFailure("Request exhausted retries")
     }
 
     /** Parses external XML strictly with DOCTYPE and XXE disabled. */
