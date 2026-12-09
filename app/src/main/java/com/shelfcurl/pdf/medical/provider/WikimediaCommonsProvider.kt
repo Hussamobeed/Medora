@@ -1,5 +1,7 @@
 package com.shelfcurl.pdf.medical.provider
 
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.shelfcurl.pdf.medical.model.ImageCategory
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.model.ProviderId
@@ -7,7 +9,6 @@ import com.shelfcurl.pdf.medical.model.ProviderSnapshot
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
-import org.json.JSONObject
 import java.net.URLEncoder
 
 /**
@@ -60,41 +61,40 @@ class WikimediaCommonsProvider(
     companion object {
         fun parseCommonsJson(json: String): List<MedicalImageItem> {
             return runCatching {
-                val root = JSONObject(json)
-                val pages = root.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+                val root = JsonParser.parseString(json).asJsonObject
+                val pages = root.optObj("query")?.optObj("pages") ?: return emptyList()
                 val items = mutableListOf<MedicalImageItem>()
-                val keys = pages.keys()
-                while (keys.hasNext()) {
-                    val pageId = keys.next()
-                    val page = pages.getJSONObject(pageId)
-                    val rawTitle = page.optString("title", "").removePrefix("File:").trim()
-                    val infoArr = page.optJSONArray("imageinfo") ?: continue
-                    if (infoArr.length() == 0) continue
-                    val info = infoArr.getJSONObject(0)
 
-                    val mime = info.optString("mime", "").lowercase()
+                for ((pageId, el) in pages.entrySet()) {
+                    val page = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                    val rawTitle = page.optString("title").removePrefix("File:").trim()
+                    val infoArr = page.get("imageinfo")?.takeIf { it.isJsonArray }?.asJsonArray ?: continue
+                    if (infoArr.size() == 0) continue
+                    val info = infoArr[0].takeIf { it.isJsonObject }?.asJsonObject ?: continue
+
+                    val mime = info.optString("mime").lowercase()
                     if (!mime.startsWith("image/")) continue
 
-                    val fullUrl = info.optString("url", "")
+                    val fullUrl = info.optString("url")
                     if (!fullUrl.startsWith("https://")) continue
                     val thumbUrl = info.optString("thumburl", fullUrl).ifBlank { fullUrl }
                     val sourcePage = info.optString("descriptionurl", fullUrl)
 
-                    val ext = info.optJSONObject("extmetadata")
+                    val ext = info.optObj("extmetadata")
                     val description = MedicalHttpClient.sanitizeHtmlText(
-                        ext?.optJSONObject("ImageDescription")?.optString("value")
+                        ext?.optObj("ImageDescription")?.optString("value")
                     )
                     val objectName = MedicalHttpClient.sanitizeHtmlText(
-                        ext?.optJSONObject("ObjectName")?.optString("value")
+                        ext?.optObj("ObjectName")?.optString("value")
                     )
                     val artist = MedicalHttpClient.sanitizeHtmlText(
-                        ext?.optJSONObject("Artist")?.optString("value")
+                        ext?.optObj("Artist")?.optString("value")
                     ).ifBlank { "Wikimedia Commons contributor" }
                     val license = MedicalHttpClient.sanitizeHtmlText(
-                        ext?.optJSONObject("LicenseShortName")?.optString("value")
+                        ext?.optObj("LicenseShortName")?.optString("value")
                     ).ifBlank { "See source page" }
                     val categoriesRaw = MedicalHttpClient.sanitizeHtmlText(
-                        ext?.optJSONObject("Categories")?.optString("value")
+                        ext?.optObj("Categories")?.optString("value")
                     )
 
                     val displayTitle = objectName.ifBlank { rawTitle.substringBeforeLast('.') }
@@ -157,5 +157,14 @@ class WikimediaCommonsProvider(
 
         private fun containsAny(haystack: String, vararg needles: String): Boolean =
             needles.any { haystack.contains(it) }
+
+        private fun JsonObject.optObj(member: String): JsonObject? =
+            get(member)?.takeIf { it.isJsonObject }?.asJsonObject
+
+        private fun JsonObject.optString(member: String, default: String = ""): String =
+            get(member)?.takeIf { it.isJsonPrimitive }?.asString ?: default
+
+        private fun JsonObject.optInt(member: String, default: Int = 0): Int =
+            get(member)?.takeIf { it.isJsonPrimitive }?.asInt ?: default
     }
 }

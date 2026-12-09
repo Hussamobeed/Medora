@@ -1,5 +1,7 @@
 package com.shelfcurl.pdf.medical.provider
 
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.shelfcurl.pdf.medical.model.MedicalDefinition
 import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.model.ProviderSnapshot
@@ -7,7 +9,6 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.RelatedTermItem
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
-import org.json.JSONObject
 import java.net.URLEncoder
 
 /**
@@ -88,13 +89,13 @@ class WikipediaProvider(
     companion object {
         fun parseSearchKeys(json: String): List<WikiSearchHit> {
             return runCatching {
-                val root = JSONObject(json)
-                val pages = root.optJSONArray("pages") ?: return emptyList()
+                val root = JsonParser.parseString(json).asJsonObject
+                val pages = root.getAsJsonArray("pages") ?: return emptyList()
                 val result = mutableListOf<WikiSearchHit>()
-                for (i in 0 until pages.length()) {
-                    val obj = pages.getJSONObject(i)
-                    val key = obj.optString("key", "").trim()
-                    val title = obj.optString("title", "").trim()
+                for (el in pages) {
+                    val obj = el.asJsonObject
+                    val key = obj.optString("key").trim()
+                    val title = obj.optString("title").trim()
                     if (key.isNotEmpty() && title.isNotEmpty()) {
                         result.add(WikiSearchHit(key, title))
                     }
@@ -105,16 +106,16 @@ class WikipediaProvider(
 
         fun parseSummaryJson(json: String): MedicalDefinition? {
             return runCatching {
-                val obj = JSONObject(json)
-                val title = obj.optString("title", "").trim()
-                val extract = obj.optString("extract", "").trim()
+                val obj = JsonParser.parseString(json).asJsonObject
+                val title = obj.optString("title").trim()
+                val extract = obj.optString("extract").trim()
                 if (title.isEmpty() || extract.isEmpty()) return null
 
                 val type = obj.optString("type", "standard")
-                val description = obj.optString("description", "").trim()
-                val thumbUrl = obj.optJSONObject("thumbnail")?.optString("source")?.takeIf { it.startsWith("https://") }
-                val pageUrl = obj.optJSONObject("content_urls")
-                    ?.optJSONObject("mobile")
+                val description = obj.optString("description").trim()
+                val thumbUrl = obj.optObj("thumbnail")?.optString("source")?.takeIf { it.startsWith("https://") }
+                val pageUrl = obj.optObj("content_urls")
+                    ?.optObj("mobile")
                     ?.optString("page")
                     ?.takeIf { it.startsWith("https://") }
                     ?: "https://en.wikipedia.org/wiki/${URLEncoder.encode(title.replace(' ', '_'), "UTF-8")}"
@@ -130,5 +131,11 @@ class WikipediaProvider(
                 )
             }.getOrNull()
         }
+
+        private fun JsonObject.optObj(member: String): JsonObject? =
+            get(member)?.takeIf { it.isJsonObject }?.asJsonObject
+
+        private fun JsonObject.optString(member: String, default: String = ""): String =
+            get(member)?.takeIf { it.isJsonPrimitive }?.asString ?: default
     }
 }
