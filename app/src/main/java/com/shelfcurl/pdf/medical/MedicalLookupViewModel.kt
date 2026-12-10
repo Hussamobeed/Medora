@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shelfcurl.pdf.medical.model.ImageCategory
+import com.shelfcurl.pdf.medical.model.MedicalImageItem
+import com.shelfcurl.pdf.medical.model.MedicalLookupResult
 import com.shelfcurl.pdf.medical.model.MedicalLookupTab
 import com.shelfcurl.pdf.medical.model.MedicalLookupUiState
 import com.shelfcurl.pdf.medical.model.ProviderStatus
@@ -30,6 +32,8 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
     val uiState: StateFlow<MedicalLookupUiState> = _uiState.asStateFlow()
 
     private var activeSearchJob: Job? = null
+    private var categorySearchJob: Job? = null
+    private var categoryImages = emptyList<MedicalImageItem>()
 
     fun lookup(
         rawQuery: String,
@@ -44,6 +48,8 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
         val offline = !MedicalHttpClient.isNetworkAvailable(getApplication())
 
         activeSearchJob?.cancel()
+        categorySearchJob?.cancel()
+        categoryImages = emptyList()
         _uiState.update {
             it.copy(
                 isOpen = true,
@@ -52,6 +58,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
                 selectedCategory = ImageCategory.ALL,
                 rawQuery = rawQuery,
                 normalizedQuery = normalized,
+                result = null,
                 isOffline = offline,
                 errorMessage = if (normalized.isBlank()) "Enter a medical term to search." else null
             )
@@ -64,11 +71,10 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
             _uiState.update { it.copy(isTermSaved = saved) }
 
             repository.lookupStream(rawQuery, bookId, pageIndex, forceRefresh).collect { result ->
-                val stillLoading = result.providerStatuses.values.any { it == ProviderStatus.LOADING }
                 _uiState.update {
                     it.copy(
-                        isLoading = stillLoading,
-                        result = result,
+                        isLoading = hasPendingProviders(result) || categorySearchJob?.isActive == true,
+                        result = withCategoryImages(result),
                         isOffline = !MedicalHttpClient.isNetworkAvailable(getApplication()),
                         errorMessage = null
                     )
@@ -82,28 +88,33 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun selectImageCategory(category: ImageCategory) {
-        _uiState.update { it.copy(selectedCategory = category) }
+        categorySearchJob?.cancel()
         val state = _uiState.value
         val term = state.normalizedQuery
-        if (category == ImageCategory.ALL || term.isBlank()) return
         val existingCount = state.result?.images?.count { category in it.categories } ?: 0
-        if (existingCount >= 2) return
+        val fetchCategory = category != ImageCategory.ALL && term.isNotBlank() && existingCount < 2
+        _uiState.update {
+            it.copy(selectedCategory = category, isLoading = fetchCategory || hasPendingProviders(it.result))
+        }
+        if (!fetchCategory) return
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+        categorySearchJob = viewModelScope.launch {
             val extra = repository.fetchCategoryImages(term, category)
-            _uiState.update { cur ->
-                val curRes = cur.result
-                val mergedRes = if (curRes != null && extra.isNotEmpty()) {
-                    val combined = DuplicateDetector.deduplicateImages(curRes.images + extra)
-                    curRes.copy(images = combined)
-                } else {
-                    curRes
-                }
-                cur.copy(isLoading = false, result = mergedRes)
+            categoryImages = DuplicateDetector.deduplicateImages(categoryImages + extra)
+            _uiState.update { current ->
+                current.copy(
+                    isLoading = hasPendingProviders(current.result),
+                    result = current.result?.let(::withCategoryImages)
+                )
             }
         }
     }
+
+    private fun hasPendingProviders(result: MedicalLookupResult?): Boolean =
+        result?.providerStatuses?.containsValue(ProviderStatus.LOADING) == true
+
+    private fun withCategoryImages(result: MedicalLookupResult): MedicalLookupResult =
+        result.copy(images = DuplicateDetector.deduplicateImages(result.images + categoryImages))
 
     fun setResearchSortOrder(order: ResearchSortOrder) {
         _uiState.update { it.copy(researchSortOrder = order) }
@@ -111,6 +122,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
 
     fun closePanel() {
         activeSearchJob?.cancel()
+        categorySearchJob?.cancel()
         _uiState.update { it.copy(isOpen = false, isLoading = false) }
     }
 

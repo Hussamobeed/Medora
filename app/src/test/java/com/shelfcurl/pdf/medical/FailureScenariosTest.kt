@@ -113,10 +113,12 @@ class FailureScenariosTest {
         val healthyImage = MedicalImageItem(
             id = "openi-1",
             title = "Posterior epitympanic retraction",
-            caption = "Human videotoscopy showing epitympanic retraction",
+            caption = "Human video otoscopy showing retraction into the epitympanum",
             thumbnailUrl = "https://openi.nlm.nih.gov/thumb.png",
             fullUrl = "https://openi.nlm.nih.gov/full.png",
             sourceName = "NIH Open-i",
+            author = "Example author",
+            license = "CC BY 4.0",
             sourceUrl = "https://pmc.ncbi.nlm.nih.gov/articles/PMC5841094/",
             provider = ProviderId.OPEN_I_NLM,
             categories = setOf(ImageCategory.ALL, ImageCategory.ENDOSCOPY)

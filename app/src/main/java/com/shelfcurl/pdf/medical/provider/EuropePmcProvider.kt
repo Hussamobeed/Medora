@@ -10,6 +10,7 @@ import com.shelfcurl.pdf.medical.model.ProviderSnapshot
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 import org.w3c.dom.Element
 import java.net.URLEncoder
 
@@ -19,7 +20,7 @@ import java.net.URLEncoder
  */
 class EuropePmcProvider(
     private val restBaseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest",
-    private val articleBinBaseUrl: String = "https://europepmc.org/articles"
+    private val fileEndpoint: String = "https://europepmc.org/api/fulltextRepo"
 ) : MedicalSearchProvider {
 
     override val id: ProviderId = ProviderId.EUROPE_PMC
@@ -43,7 +44,7 @@ class EuropePmcProvider(
                 if (articles.isEmpty()) {
                     ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Europe PMC articles")
                 } else {
-                    val figures = extractPermittedOpenAccessFigures(articles)
+                    val figures = extractPermittedOpenAccessFigures(articles, request)
                     ProviderSnapshot(
                         provider = id,
                         status = ProviderStatus.SUCCESS,
@@ -69,7 +70,10 @@ class EuropePmcProvider(
         }
     }
 
-    private suspend fun extractPermittedOpenAccessFigures(articles: List<MedicalArticleItem>): List<MedicalImageItem> {
+    private suspend fun extractPermittedOpenAccessFigures(
+        articles: List<MedicalArticleItem>,
+        request: MedicalSearchRequest
+    ): List<MedicalImageItem> {
         val eligible = articles.filter {
             it.isOpenAccess && !it.pmcid.isNullOrBlank() && isReusableLicense(it.license)
         }.take(2)
@@ -80,17 +84,16 @@ class EuropePmcProvider(
             val xmlUrl = "$restBaseUrl/$pmcid/fullTextXML"
             val xmlRes = MedicalHttpClient.getString(xmlUrl, timeoutSeconds = 10, maxRetries = 0, acceptHeader = "application/xml")
             if (xmlRes is HttpFetchResult.Success) {
-                collected.addAll(parseOpenAccessFiguresXml(xmlRes.body, pmcid, art, articleBinBaseUrl))
+                collected.addAll(parseOpenAccessFiguresXml(xmlRes.body, pmcid, art, fileEndpoint)
+                    .filter { MedicalImagePolicy.accepts(it, request) }
+                    .take(4))
             }
         }
         return collected
     }
 
     companion object {
-        fun isReusableLicense(license: String): Boolean {
-            val l = license.lowercase()
-            return l.contains("cc by") || l.contains("cc-by") || l.contains("cc0") || l.contains("public domain")
-        }
+        fun isReusableLicense(license: String): Boolean = MedicalImagePolicy.isReusableLicense(license)
 
         fun parseSearchJson(json: String): List<MedicalArticleItem> {
             return runCatching {
@@ -149,7 +152,7 @@ class EuropePmcProvider(
             xml: String,
             pmcid: String,
             article: MedicalArticleItem,
-            binBaseUrl: String = "https://europepmc.org/articles"
+            fileEndpoint: String = "https://europepmc.org/api/fulltextRepo"
         ): List<MedicalImageItem> {
             if (!article.isOpenAccess || !isReusableLicense(article.license)) return emptyList()
             return runCatching {
@@ -166,24 +169,33 @@ class EuropePmcProvider(
                     val href = graphic.getAttribute("xlink:href")
                         .ifBlank { graphic.getAttribute("href") }
                         .trim()
-                    if (href.isBlank()) continue
+                    if (!href.matches(Regex("[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*"))) continue
 
                     val fileName = if (href.contains('.')) href else "$href.jpg"
-                    val imgUrl = "$binBaseUrl/$pmcid/bin/$fileName"
-                    if (!imgUrl.startsWith("https://")) continue
+                    val mime = when (fileName.substringAfterLast('.').lowercase()) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "gif" -> "image/gif"
+                        "svg" -> "image/svg+xml"
+                        "webp" -> "image/webp"
+                        else -> continue
+                    }
+                    val encodedMime = URLEncoder.encode(mime, "UTF-8")
+                    val imgUrl = "$fileEndpoint?pmcId=$pmcid&type=FILE&fileName=$fileName&mimeType=$encodedMime&version=1"
+                    if (!MedicalImagePolicy.isHttpsUrl(imgUrl)) continue
 
                     val figTitle = listOf(label, article.title).filter { it.isNotBlank() }.joinToString(" — ")
-                    val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(figTitle, caption, "medical")
+                    val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(label, caption, "")
                         .toMutableSet().apply { add(ImageCategory.ALL) }
 
                     list.add(
                         MedicalImageItem(
                             id = "epmc_fig_${pmcid}_$i",
                             title = figTitle,
-                            caption = caption.ifBlank { article.title },
+                            caption = caption,
                             thumbnailUrl = imgUrl,
                             fullUrl = imgUrl,
-                            author = article.authors.ifBlank { "Europe PMC Open Access" },
+                            author = article.authors.ifBlank { "Creator not listed" },
                             license = article.license,
                             sourceName = "Europe PMC ($pmcid)",
                             sourceUrl = article.sourceUrl,
@@ -193,7 +205,7 @@ class EuropePmcProvider(
                         )
                     )
                 }
-                list.take(4)
+                list
             }.getOrDefault(emptyList())
         }
 

@@ -11,6 +11,8 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
+import java.net.URI
 import java.net.URLEncoder
 
 /**
@@ -25,24 +27,31 @@ class OpenINlmProvider(
 
     override suspend fun search(request: MedicalSearchRequest): ProviderSnapshot {
         val count = request.settings.maxResultsPerProvider.coerceIn(5, 18)
-        val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val candidateUrls = buildCandidateUrls(baseTerm, request.expandedQueries, request.categoryFilter, count)
+        val start = request.pageOffset.coerceAtLeast(0) * count + 1
+        val candidateUrls = MedicalImagePolicy.searchQueries(request).map { query ->
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            "$baseUrl/api/search?query=$encoded&m=$start&n=${start + count - 1}&coll=pmc"
+        }
 
         var lastError: ProviderSnapshot? = null
         for (url in candidateUrls) {
-            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12)) {
+            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12, maxRetries = 0)) {
                 is HttpFetchResult.Success -> {
-                    val images = parseOpenIJson(res.body, request.categoryFilter)
+                    if (!res.body.trimStart().startsWith("{")) {
+                        return ProviderSnapshot(id, ProviderStatus.UNAVAILABLE, "NIH Open-i did not return API data")
+                    }
+                    val images = parseOpenIJson(res.body, request.categoryFilter, baseUrl)
+                        .filter { MedicalImagePolicy.accepts(it, request) }
                     if (images.isNotEmpty()) {
                         return ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
                     }
                 }
                 is HttpFetchResult.HttpError -> {
-                    lastError = if (res.code == 429) {
-                        ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "NIH Open-i rate limit reached")
-                    } else {
-                        ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
+                    if (res.code == 429) return ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "NIH Open-i rate limit reached")
+                    if (res.code == 404 || res.code == 410) {
+                        return ProviderSnapshot(id, ProviderStatus.UNAVAILABLE, "NIH Open-i endpoint unavailable")
                     }
+                    lastError = ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
                 }
                 is HttpFetchResult.NetworkFailure -> {
                     lastError = ProviderSnapshot(
@@ -55,52 +64,6 @@ class OpenINlmProvider(
         }
 
         return lastError ?: ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching human clinical images")
-    }
-
-    private fun buildCandidateUrls(
-        baseTerm: String,
-        expandedQueries: List<String>,
-        category: ImageCategory,
-        count: Int
-    ): List<String> {
-        val urls = mutableListOf<String>()
-        val encodedBase = URLEncoder.encode(baseTerm, "UTF-8")
-
-        when (category) {
-            ImageCategory.ALL -> {
-                urls.add("$baseUrl/api/search?query=$encodedBase&m=1&n=$count&coll=pmc")
-                expandedQueries.drop(1).firstOrNull()?.let { syn ->
-                    urls.add("$baseUrl/api/search?query=${URLEncoder.encode(syn, "UTF-8")}&m=1&n=$count&coll=pmc")
-                }
-            }
-            ImageCategory.ANATOMY -> {
-                urls.add("$baseUrl/api/search?query=$encodedBase&it=g&m=1&n=$count&coll=pmc")
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm anatomy", "UTF-8")}&m=1&n=$count&coll=pmc")
-            }
-            ImageCategory.CT -> {
-                urls.add("$baseUrl/api/search?query=$encodedBase&it=c&m=1&n=$count&coll=pmc")
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm CT", "UTF-8")}&m=1&n=$count&coll=pmc")
-            }
-            ImageCategory.MRI -> {
-                urls.add("$baseUrl/api/search?query=$encodedBase&it=m&m=1&n=$count&coll=pmc")
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm MRI", "UTF-8")}&m=1&n=$count&coll=pmc")
-            }
-            ImageCategory.HISTOLOGY -> {
-                urls.add("$baseUrl/api/search?query=$encodedBase&it=mc&m=1&n=$count&coll=pmc")
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm histology", "UTF-8")}&m=1&n=$count&coll=pmc")
-            }
-            ImageCategory.ENDOSCOPY -> {
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm endoscopy", "UTF-8")}&m=1&n=$count&coll=pmc")
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm otoscopy", "UTF-8")}&m=1&n=$count&coll=pmc")
-            }
-            ImageCategory.SURGICAL -> {
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm surgery", "UTF-8")}&it=ph&m=1&n=$count&coll=pmc")
-            }
-            ImageCategory.CADAVERIC -> {
-                urls.add("$baseUrl/api/search?query=${URLEncoder.encode("$baseTerm cadaver dissection", "UTF-8")}&m=1&n=$count&coll=pmc")
-            }
-        }
-        return urls.distinct()
     }
 
     companion object {
@@ -139,7 +102,6 @@ class OpenINlmProvider(
                     val caption = MedicalHttpClient.sanitizeHtmlText(imageObj?.optString("caption"))
                     val articleTitle = MedicalHttpClient.sanitizeHtmlText(obj.optString("title"))
                     val modalityMajor = imageObj?.optString("modalityMajor").orEmpty().lowercase()
-                    val modalityMinor = imageObj?.optString("modalityMinor").orEmpty().lowercase()
 
                     val combinedText = "$articleTitle $caption ${meshTags.joinToString(" ")}"
                     if (HumanMedicalFilter.isNonHumanContent(combinedText) && !hasHumans) continue
@@ -152,7 +114,6 @@ class OpenINlmProvider(
                         "c", "ct" -> categories.add(ImageCategory.CT)
                         "m", "mr" -> categories.add(ImageCategory.MRI)
                         "mc" -> categories.add(ImageCategory.HISTOLOGY)
-                        "g", "d" -> categories.add(ImageCategory.ANATOMY)
                         "ph", "mp" -> {
                             val capLow = caption.lowercase()
                             if (capLow.contains("otoscop") || capLow.contains("endoscop") || capLow.contains("laryngoscop") || capLow.contains("rhinoscop")) {
@@ -163,21 +124,23 @@ class OpenINlmProvider(
                             }
                         }
                     }
-                    if (requestedCategory != ImageCategory.ALL) {
-                        categories.add(requestedCategory)
-                    }
+                    if (requestedCategory != ImageCategory.ALL && requestedCategory !in categories) continue
 
-                    val authors = MedicalHttpClient.sanitizeHtmlText(obj.optString("authors")).ifBlank { "PubMed Central" }
+                    val authors = MedicalHttpClient.sanitizeHtmlText(obj.optString("authors")).ifBlank { "Creator not listed" }
                     val journal = MedicalHttpClient.sanitizeHtmlText(obj.optString("journal_abbr")).ifBlank { "PMC" }
                     val cc = obj.optString("ccLicense").uppercase().let {
-                        if (it.isNotBlank()) "CC $it" else "Open Access (PMC)"
+                        when {
+                            it.isBlank() -> "License not verified"
+                            it.startsWith("BY") -> "CC $it"
+                            else -> it
+                        }
                     }
                     val detailRel = obj.optString("detailedQueryURL")
                     val pmcidMatch = Regex("PMC\\d+").find(obj.optString("getArticleFigures") + " " + imgLargeRel)
                     val sourceUrl = if (pmcidMatch != null) {
                         "https://pmc.ncbi.nlm.nih.gov/articles/${pmcidMatch.value}/"
                     } else {
-                        toHttpsUrl(baseUrl, detailRel) ?: fullUrl
+                        toHttpsUrl(baseUrl, detailRel) ?: continue
                     }
 
                     val title = articleTitle.ifBlank { caption.take(70) }.ifBlank { "Clinical Figure" }
@@ -185,16 +148,17 @@ class OpenINlmProvider(
                         MedicalImageItem(
                             id = "openi_${fullUrl.hashCode()}",
                             title = title,
-                            caption = caption.ifBlank { title },
+                            caption = caption,
                             thumbnailUrl = thumbUrl,
                             fullUrl = fullUrl,
-                            author = "$authors ($journal)",
+                            author = authors,
+                            relevanceMetadata = meshTags.joinToString(" "),
                             license = cc,
                             sourceName = "NIH Open-i ($journal)",
                             sourceUrl = sourceUrl,
                             provider = ProviderId.OPEN_I_NLM,
                             categories = categories,
-                            canSaveLocally = true
+                            canSaveLocally = MedicalImagePolicy.isReusableLicense(cc)
                         )
                     )
                 }
@@ -217,13 +181,8 @@ class OpenINlmProvider(
 
         private fun toHttpsUrl(baseUrl: String, pathOrUrl: String): String? {
             if (pathOrUrl.isBlank()) return null
-            val resolved = when {
-                pathOrUrl.startsWith("https://", ignoreCase = true) -> pathOrUrl
-                pathOrUrl.startsWith("http://", ignoreCase = true) -> "https://" + pathOrUrl.removePrefix("http://")
-                pathOrUrl.startsWith("/") -> "$baseUrl$pathOrUrl"
-                else -> "$baseUrl/$pathOrUrl"
-            }
-            return resolved.takeIf { it.startsWith("https://", ignoreCase = true) }
+            return runCatching { URI(baseUrl).resolve(pathOrUrl).toString() }.getOrNull()
+                ?.takeIf(MedicalImagePolicy::isHttpsUrl)
         }
 
         private fun JsonObject.optObj(member: String): JsonObject? =

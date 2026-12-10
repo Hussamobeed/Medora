@@ -31,6 +31,8 @@ import com.shelfcurl.pdf.medical.search.MedicalQueryExpander
 import com.shelfcurl.pdf.medical.search.QueryNormalizer
 import com.shelfcurl.pdf.medical.search.RelevanceRanker
 import com.shelfcurl.pdf.medical.search.ResultAggregator
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -89,7 +91,8 @@ class MedicalLookupRepository(
         }
 
         val lang = settings.searchLanguage.ifBlank { "en" }
-        val cacheKey = "${lang}_${normalized.lowercase()}"
+        val legacyKey = "${lang}_${normalized.lowercase()}"
+        val cacheKey = "image-v2_$legacyKey"
         dao.upsertHistory(
             SearchHistoryEntity(
                 queryKey = normalized.lowercase(),
@@ -100,12 +103,18 @@ class MedicalLookupRepository(
             )
         )
 
-        val cached = dao.getCache(cacheKey)?.let { entity ->
+        val online = MedicalHttpClient.isNetworkAvailable(context)
+        val cached = (dao.getCache(cacheKey) ?: if (!online) dao.getCache(legacyKey) else null)?.let { entity ->
             runCatching { gson.fromJson(entity.payloadJson, MedicalLookupResult::class.java) }
-                .getOrNull()?.copy(isFromCache = true, cachedAtMs = entity.updatedAtMs)
+                .getOrNull()?.let { result ->
+                    result.copy(
+                        images = result.images.filter { MedicalImagePolicy.accepts(it, normalized) },
+                        isFromCache = true,
+                        cachedAtMs = entity.updatedAtMs
+                    )
+                }
         }
 
-        val online = MedicalHttpClient.isNetworkAvailable(context)
         if (!online) {
             if (cached != null) {
                 send(cached)
@@ -125,7 +134,7 @@ class MedicalLookupRepository(
             return@channelFlow
         }
 
-        val isCacheFresh = cached != null && (System.currentTimeMillis() - cached.cachedAtMs) < cacheTtlMs
+        val isCacheFresh = cached != null && cached.images.isNotEmpty() && (System.currentTimeMillis() - cached.cachedAtMs) < cacheTtlMs
         if (cached != null && !forceRefresh) {
             send(cached)
             if (isCacheFresh) return@channelFlow
@@ -162,17 +171,18 @@ class MedicalLookupRepository(
                 async {
                     val snap = runCatching { provider.search(request) }
                         .getOrElse { err ->
+                            if (err is CancellationException) throw err
                             ProviderSnapshot(
                                 provider = provider.id,
                                 status = ProviderStatus.ERROR,
                                 message = err.message ?: "Provider error"
                             )
                         }
-                    val merged = mutex.withLock {
+                    mutex.withLock {
                         snapshots[provider.id] = snap
                         statusMap[provider.id] = snap.status
                         if (snap.message.isNotBlank()) messageMap[provider.id] = snap.message
-                        ResultAggregator.aggregate(
+                        send(ResultAggregator.aggregate(
                             rawQuery = rawQuery,
                             normalizedQuery = normalized,
                             language = lang,
@@ -181,9 +191,8 @@ class MedicalLookupRepository(
                             snapshots = snapshots.values.toList(),
                             statuses = statusMap,
                             messages = messageMap
-                        )
+                        ))
                     }
-                    send(merged)
                 }
             }.awaitAll()
         }
@@ -320,7 +329,13 @@ class MedicalLookupRepository(
         val collected = mutableListOf<MedicalImageItem>()
         coroutineScope {
             imageProviders.map { p ->
-                async { runCatching { p.search(req).images }.getOrDefault(emptyList()) }
+                async {
+                    runCatching { p.search(req).images.filter { MedicalImagePolicy.accepts(it, req) } }
+                        .getOrElse { error ->
+                            if (error is CancellationException) throw error
+                            emptyList()
+                        }
+                }
             }.awaitAll().forEach { collected.addAll(it) }
         }
         return RelevanceRanker.rankImages(

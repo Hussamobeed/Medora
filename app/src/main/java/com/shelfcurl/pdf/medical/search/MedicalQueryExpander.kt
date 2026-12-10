@@ -81,8 +81,8 @@ object MedicalQueryExpander {
 
     private val ANATOMY_SYNONYM_GROUPS: List<List<String>> = listOf(
         listOf("cochleariform process", "processus cochleariformis", "cochleariform process of the temporal bone"),
-        listOf("prussak's space", "superior recess of tympanic membrane", "recessus superior membranae tympani"),
-        listOf("osteomeatal complex", "ostiomeatal complex", "ostiomeatal unit"),
+        listOf("prussak's space", "superior recess of tympanic membrane", "recessus superior membranae tympani", "prussak space", "prussaks space"),
+        listOf("ostiomeatal complex", "osteomeatal complex", "ostiomeatal unit"),
         listOf("facial recess", "suprapyramidal recess", "posterior tympanotomy"),
         listOf("sinus tympani", "tympanic sinus", "infrapyramidal recess"),
         listOf("epitympanum", "epitympanic recess", "attic of middle ear"),
@@ -92,7 +92,10 @@ object MedicalQueryExpander {
         listOf("incus", "anvil bone"),
         listOf("malleus", "hammer bone"),
         listOf("stapes", "stirrup bone"),
-        listOf("tympanic membrane", "eardrum", "membrana tympani"),
+        listOf("tympanic membrane", "eardrum", "ear drum", "membrana tympani"),
+        listOf("external auditory canal", "external acoustic meatus", "external auditory meatus", "ear canal"),
+        listOf("internal auditory canal", "internal acoustic meatus", "internal auditory meatus"),
+        listOf("eustachian tube", "auditory tube", "pharyngotympanic tube"),
         listOf("circle of willis", "circulus arteriosus cerebri", "cerebral arterial circle"),
         listOf("recurrent laryngeal nerve", "nervus laryngeus recurrens"),
         listOf("brachial plexus", "plexus brachialis"),
@@ -100,6 +103,13 @@ object MedicalQueryExpander {
         listOf("glomerulus", "renal glomerulus", "malpighian corpuscle"),
         listOf("hepatic portal vein", "portal vein", "vena portae hepatis")
     )
+
+    fun exactImageSynonyms(term: String): List<String> {
+        val comparable = term.replace("'", "").lowercase()
+        return ANATOMY_SYNONYM_GROUPS.firstOrNull { group ->
+            group.any { it.replace("'", "") == comparable }
+        }.orEmpty()
+    }
 
     fun disambiguateAbbreviation(normalizedQuery: String): List<AbbreviationCandidate> {
         val tokens = normalizedQuery.trim().split(' ').filter { it.isNotBlank() }

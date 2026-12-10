@@ -9,7 +9,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.shelfcurl.pdf.data.LibraryRepository
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,12 +30,22 @@ class ShelfApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         val httpClient = OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .followSslRedirects(false)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
-                    .header("User-Agent", "MedoraSmartMedicalReader/${BuildConfig.VERSION_NAME} (Android)")
+                    .header("User-Agent", MedicalHttpClient.userAgent)
+                    .header("Accept", "image/*")
                     .build()
-                chain.proceed(req)
+                val response = chain.proceed(req)
+                val contentType = response.body?.contentType()
+                val genericBinary = contentType?.type == "application" && contentType.subtype == "octet-stream"
+                if (response.isSuccessful && contentType != null && contentType.type != "image" && !genericBinary) {
+                    response.close()
+                    throw IOException("Image server returned an unsupported content type")
+                }
+                response
             }
             .build()
 

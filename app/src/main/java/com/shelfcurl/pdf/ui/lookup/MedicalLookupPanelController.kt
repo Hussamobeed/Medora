@@ -18,6 +18,9 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import com.shelfcurl.pdf.medical.MedicalLookupRepository
+import com.shelfcurl.pdf.medical.network.MedicalHttpClient
+import com.shelfcurl.pdf.medical.network.loadMedicalImage
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.tabs.TabLayout
@@ -53,7 +56,11 @@ class MedicalLookupPanelController(
 ) {
 
     private var suppressTabCallback = false
-    private val imageAdapter = MedicalImageAdapter { items, pos -> onImageClicked(items, pos) }
+    private val repository by lazy { MedicalLookupRepository(context.applicationContext) }
+    private val imageAdapter = MedicalImageAdapter(
+        allowOriginal = { !repository.getSettings().wifiOnlyHiRes || MedicalHttpClient.isWifiConnected(context) },
+        onClick = onImageClicked
+    )
     private val articleAdapter = MedicalArticleAdapter(
         onSave = onSaveArticle,
         onOpen = { openExternalUrl(it.sourceUrl) }
@@ -444,6 +451,7 @@ class MedicalLookupPanelController(
     }
 
     private class MedicalImageAdapter(
+        private val allowOriginal: () -> Boolean,
         private val onClick: (List<MedicalImageItem>, Int) -> Unit
     ) : RecyclerView.Adapter<MedicalImageAdapter.ImageVH>() {
 
@@ -460,7 +468,7 @@ class MedicalLookupPanelController(
         }
 
         override fun onBindViewHolder(holder: ImageVH, position: Int) {
-            holder.bind(items[position], position)
+            holder.bind(items[position])
         }
 
         override fun getItemCount(): Int = items.size
@@ -470,13 +478,18 @@ class MedicalLookupPanelController(
             private val tvTitle: TextView = v.findViewById(R.id.tvImageTitle)
             private val tvMeta: TextView = v.findViewById(R.id.tvImageMeta)
 
-            fun bind(item: MedicalImageItem, pos: Int) {
+            fun bind(item: MedicalImageItem) {
                 tvTitle.text = item.title
-                tvMeta.text = "${item.sourceName} • ${item.license}"
-                ivThumb.load(item.thumbnailUrl) {
-                    crossfade(true)
+                val attribution = "${item.sourceName} · ${item.author} · ${item.license}"
+                tvMeta.text = attribution
+                ivThumb.contentDescription = item.title
+                ivThumb.loadMedicalImage(item, allowOriginal = allowOriginal()) {
+                    tvMeta.text = "$attribution\nImage unavailable. Tap to open details."
                 }
-                itemView.setOnClickListener { onClick(items, pos) }
+                itemView.setOnClickListener {
+                    val position = bindingAdapterPosition
+                    if (position != RecyclerView.NO_POSITION) onClick(items, position)
+                }
             }
         }
     }

@@ -10,6 +10,7 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 import java.net.URLEncoder
 
 /**
@@ -26,13 +27,7 @@ class WikimediaCommonsProvider(
         val limit = request.settings.maxResultsPerProvider.coerceIn(4, 20)
         val thumbWidth = if (request.settings.highQualityImages) 720 else 420
         val offset = (request.pageOffset * limit).coerceAtLeast(0)
-        val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val primaryQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
-        val candidates = listOfNotNull(
-            primaryQuery,
-            baseTerm.takeIf { it != primaryQuery },
-            request.expandedQueries.getOrNull(1)
-        ).distinct()
+        val candidates = MedicalImagePolicy.searchQueries(request)
 
         var lastError: ProviderSnapshot? = null
         for (q in candidates) {
@@ -41,16 +36,17 @@ class WikimediaCommonsProvider(
                 "&gsrsearch=$encoded&gsrlimit=$limit&gsroffset=$offset" +
                 "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=$thumbWidth&format=json"
 
-            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12)) {
+            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 12, maxRetries = 0)) {
                 is HttpFetchResult.Success -> {
                     val images = parseCommonsJson(res.body, request.categoryFilter)
+                        .filter { MedicalImagePolicy.accepts(it, request) }
                     if (images.isNotEmpty()) {
                         return ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
                     }
                 }
                 is HttpFetchResult.HttpError -> {
                     lastError = if (res.code == 429) {
-                        ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Wikimedia rate limit reached")
+                        return ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Wikimedia rate limit reached")
                     } else {
                         ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
                     }
@@ -68,6 +64,7 @@ class WikimediaCommonsProvider(
     }
 
     companion object {
+        private val displayMimeTypes = setOf("image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml", "image/avif")
         fun parseCommonsJson(
             json: String,
             requestedCategory: ImageCategory = ImageCategory.ALL
@@ -85,12 +82,12 @@ class WikimediaCommonsProvider(
                     val info = infoArr[0].takeIf { it.isJsonObject }?.asJsonObject ?: continue
 
                     val mime = info.optString("mime").lowercase()
-                    if (!mime.startsWith("image/")) continue
+                    if (mime !in displayMimeTypes) continue
 
                     val fullUrl = info.optString("url")
                     if (!fullUrl.startsWith("https://")) continue
                     val thumbUrl = info.optString("thumburl", fullUrl).ifBlank { fullUrl }
-                    val sourcePage = info.optString("descriptionurl", fullUrl)
+                    val sourcePage = info.optString("descriptionurl").ifBlank { "https://commons.wikimedia.org/?curid=$pageId" }
 
                     val ext = info.optObj("extmetadata")
                     val description = MedicalHttpClient.sanitizeHtmlText(
@@ -101,28 +98,29 @@ class WikimediaCommonsProvider(
                     )
                     val artist = MedicalHttpClient.sanitizeHtmlText(
                         ext?.optObj("Artist")?.optString("value")
-                    ).ifBlank { "Wikimedia Commons contributor" }
+                    ).ifBlank { "Creator not listed" }
                     val license = MedicalHttpClient.sanitizeHtmlText(
                         ext?.optObj("LicenseShortName")?.optString("value")
-                    ).ifBlank { "See source page" }
+                    ).ifBlank { "License not verified" }
                     val categoriesRaw = MedicalHttpClient.sanitizeHtmlText(
                         ext?.optObj("Categories")?.optString("value")
                     )
 
-                    val displayTitle = objectName.ifBlank { rawTitle.substringBeforeLast('.') }
+                    val fileTitle = rawTitle.substringBeforeLast('.')
+                    val displayTitle = objectName.ifBlank { fileTitle }
+                    val subjectTitle = if (displayTitle == fileTitle) displayTitle else "$displayTitle $fileTitle"
                     val combinedText = "$displayTitle $description $categoriesRaw"
                     if (HumanMedicalFilter.isNonHumanContent(combinedText)) continue
 
-                    val categories = classifyFromVerifiedMetadata(displayTitle, description, categoriesRaw).toMutableSet()
-                    if (requestedCategory != ImageCategory.ALL && HumanMedicalFilter.hasHumanMedicalSignal(combinedText)) {
-                        categories.add(requestedCategory)
-                    }
+                    val categories = classifyFromVerifiedMetadata(subjectTitle, description, categoriesRaw).toMutableSet()
+                    if (requestedCategory != ImageCategory.ALL && requestedCategory !in categories) continue
 
                     items.add(
                         MedicalImageItem(
                             id = "commons_$pageId",
                             title = displayTitle,
-                            caption = description.ifBlank { displayTitle },
+                            caption = listOf(fileTitle.takeIf { it != displayTitle }, description.takeIf { it.isNotBlank() }).filterNotNull().joinToString(". ").ifBlank { displayTitle },
+                            relevanceMetadata = categoriesRaw,
                             thumbnailUrl = thumbUrl,
                             fullUrl = fullUrl,
                             width = info.optInt("width", 0),
@@ -133,7 +131,7 @@ class WikimediaCommonsProvider(
                             sourceUrl = sourcePage,
                             provider = ProviderId.WIKIMEDIA_COMMONS,
                             categories = categories,
-                            canSaveLocally = true
+                            canSaveLocally = MedicalImagePolicy.isReusableLicense(license)
                         )
                     )
                 }
@@ -157,7 +155,7 @@ class WikimediaCommonsProvider(
                     "anatomical diagram", "medical illustration", "ossicle",
                     "cranial nerve", "artery", "vein", "plexus", "temporal bone",
                     "middle ear", "nasal cavity", "larynx", "heart valve", "glomerulus",
-                    "tympanic", "cochlea"
+                    "tympanic", "cochlea", "eardrum", "ear canal", "eustachian tube", "anatomy"
                 )
             ) {
                 tags.add(ImageCategory.ANATOMY)
@@ -171,7 +169,7 @@ class WikimediaCommonsProvider(
             ) {
                 tags.add(ImageCategory.CADAVERIC)
             }
-            if (containsAny(combined, "computed tomography", "ct scan", "hrct", "ct-scan", "axial ct", "coronal ct", "radiograph")) {
+            if (containsAny(combined, "computed tomography", "ct scan", "hrct", "ct-scan", "axial ct", "coronal ct")) {
                 tags.add(ImageCategory.CT)
             }
             if (containsAny(combined, "magnetic resonance", "mri", "t1-weighted", "t2-weighted", "flair", "mr imaging")) {

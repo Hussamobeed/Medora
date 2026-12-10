@@ -12,12 +12,17 @@ import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.view.Gravity
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import coil.imageLoader
-import coil.load
+import coil.dispose
+import com.shelfcurl.pdf.medical.network.loadMedicalImage
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 import coil.request.ImageRequest
 import com.shelfcurl.pdf.databinding.ActivityMedicalImageViewerBinding
 import com.shelfcurl.pdf.medical.MedicalLookupRepository
@@ -86,13 +91,13 @@ class MedicalImageViewerActivity : AppCompatActivity() {
             val item = images.getOrNull(binding.vpMedicalImages.currentItem) ?: return@setOnClickListener
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, "${item.title}\n${item.sourceUrl}\n(${item.sourceName} • ${item.license})")
+                putExtra(Intent.EXTRA_TEXT, "${item.title}\n${item.sourceUrl}\n(${item.sourceName} • ${item.author} • ${item.license})")
             }
             startActivity(Intent.createChooser(shareIntent, "Share medical image"))
         }
         binding.btnViewerSource.setOnClickListener {
             val item = images.getOrNull(binding.vpMedicalImages.currentItem) ?: return@setOnClickListener
-            if (item.sourceUrl.startsWith("https://", ignoreCase = true)) {
+            if (MedicalImagePolicy.isHttpsUrl(item.sourceUrl)) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl)))
             }
         }
@@ -122,7 +127,7 @@ class MedicalImageViewerActivity : AppCompatActivity() {
     private fun saveCurrentImage() {
         val pos = binding.vpMedicalImages.currentItem
         val item = images.getOrNull(pos) ?: return
-        if (!item.canSaveLocally) {
+        if (!item.canSaveLocally || !MedicalImagePolicy.isReusableLicense(item.license)) {
             Toast.makeText(this, "Source license does not permit local saving", Toast.LENGTH_SHORT).show()
             return
         }
@@ -176,28 +181,50 @@ class MedicalImageViewerActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             }
-            return Holder(iv)
+            val page = FrameLayout(parent.context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                addView(iv)
+            }
+            val error = TextView(parent.context).apply {
+                text = "Image unavailable. Tap to retry or open Source."
+                gravity = Gravity.CENTER
+                visibility = View.GONE
+            }
+            page.addView(error, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            ))
+            return Holder(page, iv, error)
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = images[position]
+            activeViews.entries.removeAll { it.value === holder.imageView }
             activeViews[position] = holder.imageView
             val settings = repository.getSettings()
             val allowHd = !settings.wifiOnlyHiRes || MedicalHttpClient.isWifiConnected(this@MedicalImageViewerActivity) || position in forceHdPositions
-            val targetUrl = if (allowHd) item.fullUrl else item.thumbnailUrl
-
-            holder.imageView.load(item.thumbnailUrl) {
-                crossfade(false)
-                listener(onSuccess = { _, _ ->
-                    if (targetUrl != item.thumbnailUrl) {
-                        holder.imageView.load(targetUrl) { crossfade(true) }
-                    }
-                })
+            holder.error.visibility = View.GONE
+            holder.imageView.contentDescription = item.title
+            holder.imageView.loadMedicalImage(item, preferOriginal = allowHd, allowOriginal = allowHd) {
+                holder.error.visibility = View.VISIBLE
+            }
+            holder.error.setOnClickListener {
+                val current = holder.bindingAdapterPosition
+                if (current != RecyclerView.NO_POSITION) notifyItemChanged(current)
             }
         }
 
         override fun getItemCount(): Int = images.size
 
-        inner class Holder(val imageView: ZoomableImageView) : RecyclerView.ViewHolder(imageView)
+        override fun onViewRecycled(holder: Holder) {
+            activeViews.entries.removeAll { it.value === holder.imageView }
+            holder.imageView.dispose()
+            super.onViewRecycled(holder)
+        }
+
+        inner class Holder(page: View, val imageView: ZoomableImageView, val error: TextView) :
+            RecyclerView.ViewHolder(page)
     }
 }

@@ -33,7 +33,9 @@ object QueryNormalizer {
     fun normalize(rawText: String): String {
         if (rawText.isBlank()) return ""
 
-        var text = rawText
+        var text = java.text.Normalizer.normalize(rawText, java.text.Normalizer.Form.NFKC)
+            .replace('\u2019', '\u0027')
+            .replace('\u2011', '-')
             .replace("\u00AD", "") // soft hyphen
             .replace("\u200B", "") // zero-width space
             .replace("\uFEFF", "") // BOM

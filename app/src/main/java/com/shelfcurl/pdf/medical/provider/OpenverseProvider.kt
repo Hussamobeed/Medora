@@ -10,6 +10,7 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.network.HttpFetchResult
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 import java.net.URLEncoder
 
 /**
@@ -25,24 +26,23 @@ class OpenverseProvider(
     override suspend fun search(request: MedicalSearchRequest): ProviderSnapshot {
         val pageSize = request.settings.maxResultsPerProvider.coerceIn(4, 20)
         val page = (request.pageOffset + 1).coerceAtLeast(1)
-        val baseTerm = request.expandedQueries.firstOrNull() ?: request.normalizedQuery
-        val primaryQuery = HumanMedicalFilter.buildCategoryQuery(baseTerm, request.categoryFilter)
-        val candidates = listOf(primaryQuery, baseTerm).distinct()
+        val candidates = MedicalImagePolicy.searchQueries(request)
 
         var lastError: ProviderSnapshot? = null
         for (q in candidates) {
             val encoded = URLEncoder.encode(q, "UTF-8")
             val url = "$endpointUrl?q=$encoded&page=$page&page_size=$pageSize"
-            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 11)) {
+            when (val res = MedicalHttpClient.getString(url, timeoutSeconds = 11, maxRetries = 0)) {
                 is HttpFetchResult.Success -> {
-                    val images = parseOpenverseJson(res.body, request.categoryFilter, request.normalizedQuery)
+                    val images = parseOpenverseJson(res.body, request.categoryFilter)
+                        .filter { MedicalImagePolicy.accepts(it, request) }
                     if (images.isNotEmpty()) {
                         return ProviderSnapshot(id, ProviderStatus.SUCCESS, images = images)
                     }
                 }
                 is HttpFetchResult.HttpError -> {
                     lastError = if (res.code == 429) {
-                        ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Openverse rate limit reached")
+                        return ProviderSnapshot(id, ProviderStatus.RATE_LIMITED, "Openverse rate limit reached")
                     } else {
                         ProviderSnapshot(id, ProviderStatus.ERROR, "HTTP ${res.code}")
                     }
@@ -78,15 +78,15 @@ class OpenverseProvider(
                     val thumbUrl = obj.optString("thumbnail").takeIf { it.startsWith("https://") } ?: fullUrl
                     val id = obj.optString("id").ifBlank { fullUrl.hashCode().toString() }
                     val title = MedicalHttpClient.sanitizeHtmlText(obj.optString("title")).ifBlank { "Openverse Image" }
-                    val creator = MedicalHttpClient.sanitizeHtmlText(obj.optString("creator")).ifBlank { "Openverse creator" }
+                    val creator = MedicalHttpClient.sanitizeHtmlText(obj.optString("creator")).ifBlank { "Creator not listed" }
                     val license = obj.optString("license").uppercase()
                     val licenseVer = obj.optString("license_version")
-                    val licenseLabel = if (licenseVer.isNotBlank()) "$license $licenseVer" else license.ifBlank { "Open License" }
+                    val licenseLabel = if (licenseVer.isNotBlank()) "$license $licenseVer" else license.ifBlank { "License not verified" }
                     val source = obj.optString("source").ifBlank { "Openverse" }
-                    val landingUrl = obj.optString("foreign_landing_url").takeIf { it.startsWith("https://") } ?: fullUrl
+                    val landingUrl = obj.optString("foreign_landing_url").takeIf(MedicalImagePolicy::isHttpsUrl) ?: continue
 
                     val tagNames = buildString {
-                        obj.getAsJsonArray("tags")?.forEach { tagEl ->
+                        obj.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { tagEl ->
                             val t = tagEl.takeIf { it.isJsonObject }?.asJsonObject?.optString("name").orEmpty()
                             if (t.isNotBlank()) append(t).append(' ')
                         }
@@ -97,15 +97,14 @@ class OpenverseProvider(
                     if (!HumanMedicalFilter.hasHumanMedicalSignal(combinedText) && !matchesQuery) continue
 
                     val categories = WikimediaCommonsProvider.classifyFromVerifiedMetadata(title, "", tagNames).toMutableSet()
-                    if (requestedCategory != ImageCategory.ALL) {
-                        categories.add(requestedCategory)
-                    }
+                    if (requestedCategory != ImageCategory.ALL && requestedCategory !in categories) continue
 
                     items.add(
                         MedicalImageItem(
                             id = "openverse_$id",
                             title = title,
                             caption = title,
+                            relevanceMetadata = tagNames,
                             thumbnailUrl = thumbUrl,
                             fullUrl = fullUrl,
                             width = obj.optInt("width", 0),
@@ -116,7 +115,7 @@ class OpenverseProvider(
                             sourceUrl = landingUrl,
                             provider = ProviderId.OPENVERSE,
                             categories = categories,
-                            canSaveLocally = true
+                            canSaveLocally = MedicalImagePolicy.isReusableLicense(licenseLabel)
                         )
                     )
                 }

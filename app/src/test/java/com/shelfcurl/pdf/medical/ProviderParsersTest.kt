@@ -153,7 +153,7 @@ class ProviderParsersTest {
 
         val figs = EuropePmcProvider.parseOpenAccessFiguresXml(xml, "PMC6123456", articles[0])
         assertEquals(1, figs.size)
-        assertEquals("https://europepmc.org/articles/PMC6123456/bin/fig1.jpg", figs[0].fullUrl)
+        assertEquals("https://europepmc.org/api/fulltextRepo?pmcId=PMC6123456&type=FILE&fileName=fig1.jpg&mimeType=image%2Fjpeg&version=1", figs[0].fullUrl)
 
         val restricted = articles[0].copy(license = "All rights reserved")
         assertTrue(EuropePmcProvider.parseOpenAccessFiguresXml(xml, "PMC6123456", restricted).isEmpty())

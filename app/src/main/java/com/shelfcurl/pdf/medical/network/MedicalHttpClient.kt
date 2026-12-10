@@ -29,7 +29,7 @@ sealed class HttpFetchResult {
 object MedicalHttpClient {
 
     val userAgent: String by lazy {
-        "MedoraSmartMedicalReader/${BuildConfig.VERSION_NAME} (Android; educational-medical-reader)"
+        "MedoraSmartMedicalReader/${BuildConfig.VERSION_NAME} (Android; https://github.com/Hussamobeed/Medora)"
     }
 
     val sharedClient: OkHttpClient by lazy {
@@ -38,7 +38,7 @@ object MedicalHttpClient {
             .readTimeout(14, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .build()
     }
 
@@ -70,6 +70,7 @@ object MedicalHttpClient {
         val client = sharedClient.newBuilder()
             .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .build()
 
         var backoffMs = 450L
