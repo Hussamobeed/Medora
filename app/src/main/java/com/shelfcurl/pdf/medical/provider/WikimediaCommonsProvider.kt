@@ -60,7 +60,23 @@ class WikimediaCommonsProvider(
                 }
             }
         }
+        if (request.pageOffset == 0 && request.categoryFilter in setOf(ImageCategory.ALL, ImageCategory.ANATOMY)) {
+            val related = lookupRelatedFigure(request, thumbWidth)
+            if (related.isNotEmpty()) return ProviderSnapshot(id, ProviderStatus.SUCCESS, images = related)
+        }
         return lastError ?: ProviderSnapshot(id, ProviderStatus.EMPTY, "No matching Wikimedia Commons images")
+    }
+
+    private suspend fun lookupRelatedFigure(request: MedicalSearchRequest, thumbWidth: Int): List<MedicalImageItem> {
+        val (file, region) = MedicalImagePolicy.relatedFigure(request.normalizedQuery) ?: return emptyList()
+        val title = URLEncoder.encode("File:$file", "UTF-8")
+        val url = "$endpointUrl?action=query&titles=$title" +
+            "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=$thumbWidth&format=json"
+        val result = MedicalHttpClient.getString(url, timeoutSeconds = 8, maxRetries = 0)
+        if (result !is HttpFetchResult.Success) return emptyList()
+        return parseCommonsJson(result.body)
+            .map { it.copy(relatedAnatomy = region, categories = it.categories + ImageCategory.ANATOMY) }
+            .filter { MedicalImagePolicy.accepts(it, request) }
     }
 
     companion object {

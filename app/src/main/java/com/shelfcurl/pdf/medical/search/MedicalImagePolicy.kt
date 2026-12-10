@@ -9,9 +9,30 @@ import java.net.URI
 /** Shared checks for initial searches, category searches and cached results. */
 object MedicalImagePolicy {
     private val separators = Regex("""[^\p{L}\p{N}]+""")
-    private val contextWords = Regex("""\b(?:human|anatomy|diagram|illustration|dissection|cadaveric|ct|mri|scan|histology|endoscopy|otoscopy|surgery)\b""")
+    private val contextWords = Regex("""\b(?:human|anatomy|diagram|illustration|dissection|cadaveric|ct|hrct|mri|scan|histology|endoscopy|otoscopy|surgery)\b""")
     private val nonMedicalMedia = Regex("""\b(?:logo|flag|portrait|flowchart|scatter plot|forest plot|western blot|bar chart|kaplan meier|study design)\b""")
     private val licenses = Regex("""^(?:public domain(?: mark)?|pdm|cc0|(?:cc )?by(?: sa| nc(?: sa| nd)?| nd)?)(?: \d+(?: \d+)?)?$""")
+
+    private val regionFigures = mapOf(
+        "cochleariform process" to ("Gray919.png" to "Middle ear and ossicles"),
+        "prussak's space" to ("Gray919.png" to "Middle ear and ossicles"),
+        "ostiomeatal complex" to ("Gray153.png" to "Lateral wall of the nasal cavity")
+    )
+
+    fun relatedFigure(query: String): Pair<String, String>? =
+        regionFigures.entries.firstOrNull { words(it.key) in subjectTerms(query) }?.value
+
+    fun requestedModality(query: String): ImageCategory {
+        val tokens = words(query).split(' ')
+        return when {
+            tokens.size < 2 -> ImageCategory.ALL
+            "mri" in tokens -> ImageCategory.MRI
+            "ct" in tokens || "hrct" in tokens -> ImageCategory.CT
+            "otoscopy" in tokens || "endoscopy" in tokens -> ImageCategory.ENDOSCOPY
+            "histology" in tokens -> ImageCategory.HISTOLOGY
+            else -> ImageCategory.ALL
+        }
+    }
 
     fun searchQueries(request: MedicalSearchRequest): List<String> {
         val terms = subjectTerms(request.normalizedQuery)
@@ -51,7 +72,8 @@ object MedicalImagePolicy {
             (!isHttpsUrl(item.fullUrl) && !isHttpsUrl(item.thumbnailUrl)) ||
             item.sourceName.isBlank() || item.author.isBlank() || item.license.isBlank()
         ) return false
-        if (category != ImageCategory.ALL && category !in item.categories) return false
+        val required = if (category == ImageCategory.ALL) requestedModality(query) else category
+        if (required != ImageCategory.ALL && required !in item.categories) return false
 
         // Article titles apply to the whole article, not to each of its figures.
         val clinicalFigure = item.provider == ProviderId.OPEN_I_NLM || item.provider == ProviderId.EUROPE_PMC
@@ -59,6 +81,13 @@ object MedicalImagePolicy {
         val evidence = figureText + " " + words(item.relevanceMetadata.orEmpty())
         if (HumanMedicalFilter.isNonHumanContent(evidence) || nonMedicalMedia.containsMatchIn(figureText)) return false
         if (!HumanMedicalFilter.hasHumanMedicalSignal(evidence) && item.categories.none { it != ImageCategory.ALL }) return false
+        val related = item.relatedAnatomy
+        if (related != null) {
+            val (file, region) = relatedFigure(query) ?: return false
+            return required in setOf(ImageCategory.ALL, ImageCategory.ANATOMY) &&
+                item.provider == ProviderId.WIKIMEDIA_COMMONS && related == region &&
+                URI(item.sourceUrl).path == "/wiki/File:$file"
+        }
         return subjectTerms(query).any { " $figureText ".contains(" $it ") }
     }
 

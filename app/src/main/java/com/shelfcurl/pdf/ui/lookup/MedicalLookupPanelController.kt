@@ -34,7 +34,10 @@ import com.shelfcurl.pdf.medical.model.MedicalLookupTab
 import com.shelfcurl.pdf.medical.model.MedicalLookupUiState
 import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.ResearchSortOrder
-import com.shelfcurl.pdf.medical.search.HumanMedicalFilter
+import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
+import com.shelfcurl.pdf.medical.search.MedicalQueryExpander
+import com.shelfcurl.pdf.medical.search.QueryNormalizer
 import java.net.URLEncoder
 
 /**
@@ -138,7 +141,12 @@ class MedicalLookupPanelController(
     private fun openExternalImageSearch(useGoogle: Boolean) {
         val q = binding.etLookupQuery.text.toString().trim().ifBlank { latestQueryForImages }
         if (q.isBlank()) return
-        val fullQuery = HumanMedicalFilter.buildCategoryQuery(q, latestCategoryForImages) + " human medical"
+        val term = QueryNormalizer.normalize(q)
+        val request = MedicalSearchRequest(
+            term, MedicalQueryExpander.expandQueries(term), repository.getSettings(),
+            categoryFilter = latestCategoryForImages
+        )
+        val fullQuery = MedicalImagePolicy.searchQueries(request).firstOrNull() ?: "$term human medical"
         val encoded = URLEncoder.encode(fullQuery.trim(), "UTF-8")
         val url = if (useGoogle) {
             "https://www.google.com/search?tbm=isch&q=$encoded"
@@ -479,7 +487,7 @@ class MedicalLookupPanelController(
             private val tvMeta: TextView = v.findViewById(R.id.tvImageMeta)
 
             fun bind(item: MedicalImageItem) {
-                tvTitle.text = item.title
+                tvTitle.text = item.relatedAnatomy?.let { "Related anatomy · $it" } ?: item.title
                 val attribution = "${item.sourceName} · ${item.author} · ${item.license}"
                 tvMeta.text = attribution
                 ivThumb.contentDescription = item.title

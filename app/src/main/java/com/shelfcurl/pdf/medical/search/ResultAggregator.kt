@@ -55,6 +55,7 @@ object ResultAggregator {
         val dedupedImages = RelevanceRanker.rankImages(
             DuplicateDetector.deduplicateImages(
                 imgs.filter { MedicalImagePolicy.accepts(it, normalizedQuery) }
+                    .sortedBy { it.relatedAnatomy != null }
             ),
             expandedQueries
         )

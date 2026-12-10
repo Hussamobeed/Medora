@@ -74,8 +74,9 @@ class PdfPageEngine(private val pdfFile: File) : AutoCloseable {
             val doc = pdDocument ?: PDDocument.load(pdfFile).also { pdDocument = it }
             val pdPage = doc.getPage(pageIndex)
             val box = pdPage.cropBox ?: pdPage.mediaBox
-            val pageW = box.width.coerceAtLeast(1f)
-            val pageH = box.height.coerceAtLeast(1f)
+            val rotated = pdPage.rotation % 180 != 0
+            val pageW = (if (rotated) box.height else box.width).coerceAtLeast(1f)
+            val pageH = (if (rotated) box.width else box.height).coerceAtLeast(1f)
 
             val extracted = mutableListOf<PdfWord>()
             val stripper = object : PDFTextStripper() {
@@ -115,11 +116,11 @@ class PdfPageEngine(private val pdfFile: File) : AutoCloseable {
                             flushWord()
                         } else {
                             wordBuf.append(ch)
-                            val x1 = tp.xDirAdj
-                            val x2 = x1 + tp.widthDirAdj
+                            val x1 = tp.x
+                            val x2 = x1 + tp.width
                             val h = tp.heightDir.coerceAtLeast(6f)
-                            val y1 = tp.yDirAdj - h * 0.95f
-                            val y2 = tp.yDirAdj + h * 0.25f
+                            val y1 = tp.y - h * 0.95f
+                            val y2 = tp.y + h * 0.25f
                             minX = min(minX, x1)
                             minY = min(minY, y1)
                             maxX = max(maxX, x2)

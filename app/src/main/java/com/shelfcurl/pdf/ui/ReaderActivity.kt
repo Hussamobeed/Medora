@@ -68,7 +68,12 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
 
     private var selectedText = ""
     private var selectedRects: List<NormalizedRect> = emptyList()
-    private var activeHighlightColor = Color.argb(102, 250, 204, 21) // Yellow
+    private val highlightColorNames = arrayOf("Yellow", "Green", "Blue", "Pink")
+    private val highlightColors = listOf(
+        Color.argb(102, 250, 204, 21), Color.argb(102, 74, 222, 128),
+        Color.argb(102, 96, 165, 250), Color.argb(102, 244, 114, 182)
+    )
+    private var activeHighlightColor = highlightColors.first()
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -78,6 +83,8 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
     private var sidePanelController: MedicalLookupPanelController? = null
     private var lastLookupRects: List<NormalizedRect> = emptyList()
     private var lastLookupText: String = ""
+    private var lastLookupPage: Int? = null
+    private var renderedPage: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -187,6 +194,7 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
                 rects: List<NormalizedRect>,
                 anchorViewRect: RectF?
             ) {
+                if (renderedPage != currentPage && selectedText.isNotBlank()) return
                 this@ReaderActivity.selectedText = selectedText
                 this@ReaderActivity.selectedRects = rects
                 positionSelectionToolbar(anchorViewRect)
@@ -198,10 +206,20 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         }
 
         // Color swatches
-        binding.swatchYellow.setOnClickListener { activeHighlightColor = Color.argb(102, 250, 204, 21) }
-        binding.swatchGreen.setOnClickListener { activeHighlightColor = Color.argb(102, 74, 222, 128) }
-        binding.swatchBlue.setOnClickListener { activeHighlightColor = Color.argb(102, 96, 165, 250) }
-        binding.swatchPink.setOnClickListener { activeHighlightColor = Color.argb(102, 244, 114, 182) }
+        val swatches = listOf(binding.swatchYellow, binding.swatchGreen, binding.swatchBlue, binding.swatchPink)
+        fun selectColor(index: Int) {
+            activeHighlightColor = highlightColors[index]
+            binding.pdfView.previewHighlightColor(activeHighlightColor)
+            swatches.forEachIndexed { i, view ->
+                view.isSelected = i == index
+                view.alpha = if (view.isSelected) 1f else 0.55f
+            }
+        }
+        swatches.forEachIndexed { index, view ->
+            view.contentDescription = highlightColorNames[index]
+            view.setOnClickListener { selectColor(index) }
+        }
+        selectColor(0)
 
         // Medora Medical Lookup selection toolbar actions
         binding.btnMedicalLookup.setOnClickListener {
@@ -228,8 +246,10 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         binding.btnNote.setOnClickListener {
             val text = selectedText
             val rects = selectedRects
+            val page = renderedPage ?: return@setOnClickListener
+            val color = activeHighlightColor
             promptNoteDialog("") { note ->
-                saveHighlight(text, rects, activeHighlightColor, note)
+                saveHighlight(text, rects, color, note, page)
                 binding.pdfView.clearSelection()
             }
         }
@@ -283,6 +303,11 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         val b = book ?: return
         if (pageIndex !in 0 until eng.pageCount) return
 
+        binding.pdfView.clearSelection()
+        selectedText = ""
+        selectedRects = emptyList()
+        positionSelectionToolbar(null)
+        renderedPage = null
         currentPage = pageIndex
         repository.updateLastPage(b.id, pageIndex)
         binding.seekPage.progress = pageIndex
@@ -300,6 +325,8 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
                 PageBundle(main, prev, next, w)
             }
             val highlights = repository.getHighlightsForPage(b.id, pageIndex)
+            binding.pdfView.clearSelection()
+            renderedPage = pageIndex
             binding.pdfView.setPageData(loaded.main, loaded.prev, loaded.next, loaded.words, highlights)
         }
     }
@@ -369,10 +396,9 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
             Toast.makeText(this, "Medical Lookup is disabled in Settings", Toast.LENGTH_SHORT).show()
             return
         }
-        if (selectedText.isNotBlank() && selectedRects.isNotEmpty()) {
-            lastLookupText = selectedText
-            lastLookupRects = selectedRects
-        }
+        lastLookupText = selectedText
+        lastLookupRects = selectedRects
+        lastLookupPage = renderedPage
         binding.pdfView.clearSelection()
         lookupViewModel.lookup(
             rawQuery = rawTerm,
@@ -390,9 +416,10 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
 
     override fun onSaveDefinitionToCurrentNote(def: MedicalDefinition) {
         val noteText = "${def.title}: ${def.summary.take(360)}\nSource: ${def.sourceName} (${def.sourceUrl})"
-        if (lastLookupRects.isNotEmpty() && lastLookupText.isNotBlank()) {
+        val page = lastLookupPage
+        if (page != null && lastLookupRects.isNotEmpty() && lastLookupText.isNotBlank()) {
             val tealHighlight = Color.argb(95, 20, 184, 166)
-            saveHighlight(lastLookupText, lastLookupRects, tealHighlight, noteText)
+            saveHighlight(lastLookupText, lastLookupRects, tealHighlight, noteText, page)
         } else {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Medora Reference", noteText))
@@ -441,23 +468,24 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
     }
 
     private fun saveCurrentHighlight(note: String) {
-        saveHighlight(selectedText, selectedRects, activeHighlightColor, note)
+        val page = renderedPage ?: return
+        saveHighlight(selectedText, selectedRects, activeHighlightColor, note, page)
     }
 
-    private fun saveHighlight(text: String, rects: List<NormalizedRect>, colorInt: Int, note: String) {
+    private fun saveHighlight(text: String, rects: List<NormalizedRect>, colorInt: Int, note: String, page: Int) {
         val b = book ?: return
         if (text.isBlank() || rects.isEmpty()) return
         val item = HighlightItem(
             id = UUID.randomUUID().toString(),
             bookId = b.id,
-            pageIndex = currentPage,
+            pageIndex = page,
             text = text,
             colorInt = colorInt,
             note = note,
             rects = rects
         )
         repository.addOrUpdateHighlight(item)
-        binding.pdfView.updateHighlights(repository.getHighlightsForPage(b.id, currentPage))
+        if (renderedPage == page) binding.pdfView.updateHighlights(repository.getHighlightsForPage(b.id, page))
         Toast.makeText(this, "Highlight saved", Toast.LENGTH_SHORT).show()
     }
 
@@ -473,7 +501,24 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
                     binding.pdfView.updateHighlights(repository.getHighlightsForPage(hl.bookId, currentPage))
                 }
             }
-            .setNeutralButton("Translate") { _, _ -> translateText(hl.text) }
+            .setNeutralButton("More") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setItems(arrayOf("Change color", "Translate")) { _, action ->
+                        if (action == 0) {
+                            AlertDialog.Builder(this)
+                                .setTitle("Highlight color")
+                                .setSingleChoiceItems(highlightColorNames, highlightColors.indexOf(hl.colorInt)) { dialog, index ->
+                                    repository.addOrUpdateHighlight(hl.copy(colorInt = highlightColors[index]))
+                                    renderedPage?.let { page ->
+                                        binding.pdfView.updateHighlights(repository.getHighlightsForPage(hl.bookId, page))
+                                    }
+                                    dialog.dismiss()
+                                }
+                                .show()
+                        } else translateText(hl.text)
+                    }
+                    .show()
+            }
             .setNegativeButton("Delete") { _, _ ->
                 repository.deleteHighlight(hl.id)
                 binding.pdfView.updateHighlights(repository.getHighlightsForPage(hl.bookId, currentPage))

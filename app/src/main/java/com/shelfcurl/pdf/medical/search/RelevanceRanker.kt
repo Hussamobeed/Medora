@@ -31,7 +31,7 @@ object RelevanceRanker {
     ): List<MedicalImageItem> {
         val terms = expandedQueries.map { it.lowercase() }
         return images.sortedByDescending { img ->
-            var score = 0.0
+            var score = if (img.relatedAnatomy == null) 0.0 else -200.0
             val hay = "${img.title} ${img.caption}".lowercase()
             if (HumanMedicalFilter.isNonHumanContent(hay)) score -= 100.0
             if (HumanMedicalFilter.hasHumanMedicalSignal(hay)) score += 15.0

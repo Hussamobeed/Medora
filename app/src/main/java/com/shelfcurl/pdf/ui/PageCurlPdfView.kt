@@ -60,6 +60,8 @@ class PageCurlPdfView @JvmOverloads constructor(
     private var selStartIdx: Int = -1
     private var selEndIdx: Int = -1
     private var draggingHandle: Int = 0 // 0=none, 1=start, 2=end
+    private var handleOffsetX = 0f
+    private var handleOffsetY = 0f
 
     // Zoom & pan state
     private var zoomScale = 1f
@@ -208,6 +210,11 @@ class PageCurlPdfView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun previewHighlightColor(color: Int) {
+        selectionPaint.color = color
+        invalidate()
+    }
+
     fun updateHighlights(pageHighlights: List<HighlightItem>) {
         highlights = pageHighlights
         invalidate()
@@ -240,18 +247,24 @@ class PageCurlPdfView @JvmOverloads constructor(
                 curlFingerX = event.x
                 curlFingerY = event.y
                 isDraggingCurl = false
-                if (draggingHandle != 0) return true
+                if (draggingHandle != 0) {
+                    val wordIndex = if (draggingHandle == 1) selStartIdx else selEndIdx
+                    val box = denormalize(words[wordIndex].rect)
+                    val edgeX = if (draggingHandle == 1) box.left else box.right
+                    handleOffsetX = event.x - edgeX
+                    handleOffsetY = event.y - box.centerY()
+                    return true
+                }
             }
 
             MotionEvent.ACTION_MOVE -> {
                 if (draggingHandle != 0) {
-                    val word = findNearestWord(event.x, event.y)
+                    val word = findNearestWord(event.x - handleOffsetX, event.y - handleOffsetY)
                     if (word != null) {
-                        if (draggingHandle == 1) {
-                            selStartIdx = min(word.index, selEndIdx)
-                        } else {
-                            selEndIdx = max(word.index, selStartIdx)
-                        }
+                        val fixed = if (draggingHandle == 1) selEndIdx else selStartIdx
+                        selStartIdx = min(word.index, fixed)
+                        selEndIdx = max(word.index, fixed)
+                        if (word.index != fixed) draggingHandle = if (word.index < fixed) 1 else 2
                         notifySelectionAnchor()
                         invalidate()
                     }
@@ -601,7 +614,7 @@ class PageCurlPdfView @JvmOverloads constructor(
     }
 
     private fun drawHandle(canvas: Canvas, x: Float, y: Float, isStart: Boolean) {
-        val r = 16f
+        val r = 7f * resources.displayMetrics.density
         val cx = if (isStart) x - r * 0.4f else x + r * 0.4f
         val cy = y + r * 1.1f
         canvas.drawCircle(cx, cy, r, handlePaint)
@@ -615,12 +628,12 @@ class PageCurlPdfView @JvmOverloads constructor(
         val startRect = denormalize(words[lo].rect)
         val endRect = denormalize(words[hi].rect)
 
-        val r = 16f
+        val r = 7f * resources.displayMetrics.density
         val sDist = hypot(x - (startRect.left - r * 0.4f), y - (startRect.bottom + r * 1.1f))
-        if (sDist <= 48f) return 1
         val eDist = hypot(x - (endRect.right + r * 0.4f), y - (endRect.bottom + r * 1.1f))
-        if (eDist <= 48f) return 2
-        return 0
+        val hitRadius = 30 * resources.displayMetrics.density
+        if (min(sDist, eDist) > hitRadius) return 0
+        return if (sDist <= eDist) 1 else 2
     }
 
     private fun computePageRect(bmp: Bitmap) {
@@ -651,12 +664,8 @@ class PageCurlPdfView @JvmOverloads constructor(
     )
 
     private fun findWordAt(x: Float, y: Float): PdfWord? {
-        for (w in words) {
-            val r = denormalize(w.rect)
-            r.inset(-12f, -12f)
-            if (r.contains(x, y)) return w
-        }
-        return findNearestWord(x, y, maxDist = 70f)
+        if (!pageRect.contains(x, y)) return null
+        return findNearestWord(x, y, maxDist = 12 * resources.displayMetrics.density)
     }
 
     private fun findNearestWord(x: Float, y: Float, maxDist: Float = 180f): PdfWord? {
@@ -664,7 +673,7 @@ class PageCurlPdfView @JvmOverloads constructor(
         var bestDist = maxDist
         for (w in words) {
             val r = denormalize(w.rect)
-            val d = hypot(x - r.centerX(), y - r.centerY())
+            val d = hypot(x - x.coerceIn(r.left, r.right), y - y.coerceIn(r.top, r.bottom))
             if (d < bestDist) {
                 bestDist = d
                 best = w
@@ -674,7 +683,7 @@ class PageCurlPdfView @JvmOverloads constructor(
     }
 
     private fun findHighlightAt(x: Float, y: Float): HighlightItem? {
-        for (hl in highlights) {
+        for (hl in highlights.asReversed()) {
             for (nr in hl.rects) {
                 if (denormalize(nr).contains(x, y)) return hl
             }
@@ -692,6 +701,7 @@ class PageCurlPdfView @JvmOverloads constructor(
         val slice = words.subList(lo, hi + 1)
         val text = slice.joinToString(" ") { it.text }
         val rects = mergeLineRects(slice.map { it.rect })
+        currentBitmap?.let(::computePageRect)
         val union = RectF()
         rects.forEachIndexed { idx, nr ->
             val dr = denormalize(nr)
@@ -706,7 +716,7 @@ class PageCurlPdfView @JvmOverloads constructor(
         var current = raw[0]
         for (i in 1 until raw.size) {
             val next = raw[i]
-            val sameLine = abs(current.top - next.top) < 0.015f && abs(current.bottom - next.bottom) < 0.015f
+            val sameLine = canJoinHighlightRects(current, next)
             if (sameLine) {
                 current = NormalizedRect(
                     left = min(current.left, next.left),

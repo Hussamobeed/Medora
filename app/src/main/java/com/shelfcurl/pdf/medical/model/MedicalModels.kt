@@ -72,7 +72,8 @@ data class MedicalImageItem(
     val provider: ProviderId,
     val categories: Set<ImageCategory> = setOf(ImageCategory.ALL),
     val canSaveLocally: Boolean = true,
-    val relevanceMetadata: String? = null
+    val relevanceMetadata: String? = null,
+    val relatedAnatomy: String? = null
 )
 
 data class MedicalArticleItem(

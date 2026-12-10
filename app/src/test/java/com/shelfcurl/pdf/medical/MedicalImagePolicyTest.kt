@@ -82,6 +82,25 @@ class MedicalImagePolicyTest {
     }
 
     @Test
+    fun clinicalModalityAndRelatedFiguresRequireSpecificEvidence() {
+        val otology = image("Human tympanic membrane diagram")
+        assertFalse(MedicalImagePolicy.accepts(otology, request("tympanic membrane CT")))
+        assertTrue(MedicalImagePolicy.accepts(otology.copy(
+            title = "CT scan of the human tympanic membrane",
+            categories = setOf(ImageCategory.CT)
+        ), request("tympanic membrane CT")))
+
+        val related = image("Middle ear and ossicles").copy(
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Gray919.png",
+            relatedAnatomy = "Middle ear and ossicles"
+        )
+        assertTrue(MedicalImagePolicy.accepts(related, request("Prussak’s space")))
+        assertFalse(MedicalImagePolicy.accepts(related, request("Prussak’s space MRI")))
+        assertFalse(MedicalImagePolicy.accepts(related, request("mitral valve")))
+        assertFalse(MedicalImagePolicy.accepts(related.copy(sourceUrl = otology.sourceUrl), request("Prussak’s space")))
+    }
+
+    @Test
     fun usesSecondaryProviderWhenPrimaryHasNoRelevantImage() {
         val request = request("incus")
         val primary = ProviderSnapshot(ProviderId.WIKIMEDIA_COMMONS, ProviderStatus.SUCCESS,

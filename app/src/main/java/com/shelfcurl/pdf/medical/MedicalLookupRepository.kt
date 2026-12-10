@@ -92,7 +92,7 @@ class MedicalLookupRepository(
 
         val lang = settings.searchLanguage.ifBlank { "en" }
         val legacyKey = "${lang}_${normalized.lowercase()}"
-        val cacheKey = "image-v2_$legacyKey"
+        val cacheKey = "image-v3_$legacyKey"
         dao.upsertHistory(
             SearchHistoryEntity(
                 queryKey = normalized.lowercase(),
@@ -163,7 +163,8 @@ class MedicalLookupRepository(
         val request = MedicalSearchRequest(
             normalizedQuery = normalized,
             expandedQueries = expandedQueries,
-            settings = settings
+            settings = settings,
+            categoryFilter = MedicalImagePolicy.requestedModality(normalized)
         )
 
         coroutineScope {

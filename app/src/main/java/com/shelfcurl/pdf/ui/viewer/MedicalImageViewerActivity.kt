@@ -115,7 +115,7 @@ class MedicalImageViewerActivity : AppCompatActivity() {
     private fun updateMetadata(position: Int) {
         val item = images.getOrNull(position) ?: return
         binding.tvViewerCounter.text = "${position + 1} / ${images.size}"
-        binding.tvViewerTitle.text = item.title
+        binding.tvViewerTitle.text = item.relatedAnatomy?.let { "Related anatomy · $it" } ?: item.title
         binding.tvViewerCaption.text = item.caption
         binding.tvViewerAttribution.text = "${item.sourceName} • ${item.author} • ${item.license}"
 
