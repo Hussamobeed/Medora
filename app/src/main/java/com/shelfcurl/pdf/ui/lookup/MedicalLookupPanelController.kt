@@ -22,6 +22,9 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import com.shelfcurl.pdf.medical.MedicalLookupViewModel
 import coil.load
 import com.shelfcurl.pdf.medical.MedicalLookupRepository
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
@@ -49,7 +52,7 @@ import java.net.URLEncoder
  * Shared controller rendering Medical Lookup tabs, image galleries, research
  * articles, and study actions inside either a phone BottomSheet or tablet Side Panel.
  */
-class MedicalLookupPanelController(
+class MedicalLookupPanelController private constructor(
     private val binding: ViewMedicalLookupPanelBinding,
     private val context: Context,
     private val onSearchRequested: (String, Boolean) -> Unit,
@@ -64,6 +67,40 @@ class MedicalLookupPanelController(
     private val onImageClicked: (List<MedicalImageItem>, Int) -> Unit,
     private val onClose: () -> Unit
 ) {
+
+    companion object {
+        fun bind(
+            binding: ViewMedicalLookupPanelBinding,
+            viewModel: MedicalLookupViewModel,
+            host: MedicalLookupBottomSheet.HostCallbacks?,
+            dismiss: () -> Unit = {}
+        ): MedicalLookupPanelController = MedicalLookupPanelController(
+            binding = binding,
+            context = binding.root.context,
+            onSearchRequested = { query, refresh ->
+                viewModel.lookup(query, bookId = host?.getActiveBookId(),
+                    pageIndex = host?.getActivePageIndex(), forceRefresh = refresh)
+            },
+            onModeSelected = viewModel::changeImageSearchMode,
+            onLoadMore = viewModel::loadMoreImages,
+            onTabSelected = viewModel::selectTab,
+            onCategorySelected = viewModel::selectImageCategory,
+            onSortSelected = viewModel::setResearchSortOrder,
+            onBookmarkTerm = { viewModel.toggleSaveCurrentTerm(host?.getActiveBookId(), host?.getActivePageIndex()) },
+            onSaveDefinitionToNote = { host?.onSaveDefinitionToCurrentNote(it) },
+            onSaveArticle = { host?.onSaveArticleFromLookup(it) },
+            onImageClicked = { items, position -> host?.onOpenImageGallery(items, position) },
+            onClose = {
+                viewModel.closePanel()
+                dismiss()
+            }
+        )
+
+        private fun <T : Any> itemDiff(id: (T) -> String) = object : DiffUtil.ItemCallback<T>() {
+            override fun areItemsTheSame(oldItem: T, newItem: T): Boolean = id(oldItem) == id(newItem)
+            override fun areContentsTheSame(oldItem: T, newItem: T): Boolean = oldItem == newItem
+        }
+    }
 
     private var suppressTabCallback = false
     private val repository by lazy { MedicalLookupRepository(context.applicationContext) }
@@ -151,8 +188,12 @@ class MedicalLookupPanelController(
                 .show()
         }
         binding.btnMoreImages.setOnClickListener { onLoadMore() }
-        binding.btnGoogleImages.setOnClickListener { openExternalImageSearch(useGoogle = true) }
-        binding.btnBingImages.setOnClickListener { openExternalImageSearch(useGoogle = false) }
+        binding.btnWebImages.setOnClickListener {
+            AlertDialog.Builder(context).setTitle(R.string.web_images)
+                .setItems(arrayOf("Google Images", "Bing Images")) { _, choice ->
+                    openExternalImageSearch(useGoogle = choice == 0)
+                }.show()
+        }
     }
 
     private var latestQueryForImages: String = ""
@@ -295,7 +336,7 @@ class MedicalLookupPanelController(
         } else {
             allImages.filter { state.selectedCategory in it.categories }
         }
-        imageAdapter.submit(filteredImages)
+        imageAdapter.submitList(filteredImages)
         binding.tvImagesEmpty.visibility = if (!state.isLoading && filteredImages.isEmpty()) View.VISIBLE else View.GONE
 
         // Clinical tab
@@ -306,7 +347,7 @@ class MedicalLookupPanelController(
             ResearchSortOrder.RELEVANCE -> res?.articles.orEmpty()
             ResearchSortOrder.DATE_DESC -> res?.articles.orEmpty().sortedByDescending { it.year }
         }
-        articleAdapter.submit(sortedArticles)
+        articleAdapter.submitList(sortedArticles)
         binding.tvResearchEmpty.visibility = if (!state.isLoading && sortedArticles.isEmpty()) View.VISIBLE else View.GONE
         updateSortButtons(state.researchSortOrder)
 
@@ -511,14 +552,7 @@ class MedicalLookupPanelController(
         private val allowOriginal: () -> Boolean,
         private val onClick: (List<MedicalImageItem>, Int) -> Unit,
         private val onSave: (View, MedicalImageItem) -> Unit
-    ) : RecyclerView.Adapter<MedicalImageAdapter.ImageVH>() {
-
-        private var items: List<MedicalImageItem> = emptyList()
-
-        fun submit(newItems: List<MedicalImageItem>) {
-            items = newItems
-            notifyDataSetChanged()
-        }
+    ) : ListAdapter<MedicalImageItem, MedicalImageAdapter.ImageVH>(itemDiff { it.id }) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ImageVH {
             val v = LayoutInflater.from(parent.context).inflate(R.layout.item_medical_image, parent, false)
@@ -526,10 +560,8 @@ class MedicalLookupPanelController(
         }
 
         override fun onBindViewHolder(holder: ImageVH, position: Int) {
-            holder.bind(items[position])
+            holder.bind(getItem(position))
         }
-
-        override fun getItemCount(): Int = items.size
 
         inner class ImageVH(v: View) : RecyclerView.ViewHolder(v) {
             private val ivThumb: ImageView = v.findViewById(R.id.ivThumb)
@@ -553,7 +585,7 @@ class MedicalLookupPanelController(
                 }
                 itemView.setOnClickListener {
                     val position = bindingAdapterPosition
-                    if (position != RecyclerView.NO_POSITION) onClick(items, position)
+                    if (position != RecyclerView.NO_POSITION) onClick(currentList, position)
                 }
             }
         }
@@ -562,14 +594,7 @@ class MedicalLookupPanelController(
     private class MedicalArticleAdapter(
         private val onSave: (MedicalArticleItem) -> Unit,
         private val onOpen: (MedicalArticleItem) -> Unit
-    ) : RecyclerView.Adapter<MedicalArticleAdapter.ArticleVH>() {
-
-        private var items: List<MedicalArticleItem> = emptyList()
-
-        fun submit(newItems: List<MedicalArticleItem>) {
-            items = newItems
-            notifyDataSetChanged()
-        }
+    ) : ListAdapter<MedicalArticleItem, MedicalArticleAdapter.ArticleVH>(itemDiff { it.id }) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ArticleVH {
             val v = LayoutInflater.from(parent.context).inflate(R.layout.item_medical_article, parent, false)
@@ -577,10 +602,8 @@ class MedicalLookupPanelController(
         }
 
         override fun onBindViewHolder(holder: ArticleVH, position: Int) {
-            holder.bind(items[position])
+            holder.bind(getItem(position))
         }
-
-        override fun getItemCount(): Int = items.size
 
         inner class ArticleVH(v: View) : RecyclerView.ViewHolder(v) {
             private val tvBadge: TextView = v.findViewById(R.id.tvArticleBadge)

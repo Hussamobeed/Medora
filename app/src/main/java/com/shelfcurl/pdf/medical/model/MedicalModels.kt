@@ -155,7 +155,6 @@ data class MedicalLookupSettings(
     var wifiOnlyHiRes: Boolean = false,
     var maxResultsPerProvider: Int = 10,
     var cacheLimitMb: Int = 50,
-    var showSourceAttribution: Boolean = true,
     var serperProxy: String? = null,
     var imageCacheHours: Int = 168,
     var imageWeights: ImageRankingWeights? = null,

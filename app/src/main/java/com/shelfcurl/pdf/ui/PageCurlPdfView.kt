@@ -471,7 +471,7 @@ class PageCurlPdfView @JvmOverloads constructor(
         if (underBmp != null && !underBmp.isRecycled) {
             canvas.drawBitmap(underBmp, null, pageRect, bitmapPaint)
         } else {
-            canvas.drawColor(Color.parseColor("#F2EFE9"))
+            canvas.drawColor(context.getColor(com.shelfcurl.pdf.R.color.reader_bg))
         }
 
         val cx = cornerX()

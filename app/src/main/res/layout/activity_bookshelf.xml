@@ -3,225 +3,119 @@
     android:id="@+id/bookshelfRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/medora_bg"
+    android:background="@drawable/medora_glass_canvas"
     android:orientation="vertical">
 
-    <!-- Medora Navy Top Header -->
-    <RelativeLayout
-        android:id="@+id/libraryHeader"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:background="@color/medora_navy"
-        android:paddingHorizontal="14dp">
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="12dp"
+        android:paddingVertical="6dp">
 
-        <LinearLayout
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_app_logo" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingStart="8dp"
+            android:text="@string/app_name"
+            android:textColor="@color/medora_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/btnEdit"
+            style="@style/Widget.Medora.TextAction"
+            android:text="@string/edit" />
+        <TextView
+            android:id="@+id/btnAbout"
+            style="@style/Widget.Medora.TextAction"
+            android:text="@string/library_about" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/medora_glass_hero"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/library_title"
+            android:accessibilityHeading="true"
+            android:textColor="@color/medora_text_primary"
+            android:textSize="29sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/tvLibraryCount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/medora_text_secondary"
+            android:textSize="13sp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnImportPdf"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="8dp"
+            android:text="@string/import_pdf" />
+    </LinearLayout>
 
-            <ImageView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_medora_fg" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvBookshelfTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textColor="#F8FAFC"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvTagline"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_tagline"
-                    android:textColor="@color/medora_cyan"
-                    android:textSize="10sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnAbout"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="4dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:gravity="center"
-                android:text="ⓘ"
-                android:textColor="#E2E8F0"
-                android:textSize="17sp" />
-
-            <TextView
-                android:id="@+id/btnEdit"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:background="?attr/selectableItemBackground"
-                android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:text="@string/edit"
-                android:textColor="@color/medora_teal"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </RelativeLayout>
-
-    <!-- Document Library Grid (Medora Clinical Cards or Classic Wooden Shelf) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvBookshelf"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingHorizontal="8dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="12dp" />
-
+            android:clipToPadding="false" />
         <TextView
             android:id="@+id/tvEmptyHint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginHorizontal="24dp"
-            android:background="#E610243D"
+            android:layout_margin="22dp"
+            android:background="@drawable/medora_glass_surface"
             android:gravity="center"
-            android:paddingHorizontal="20dp"
-            android:paddingVertical="14dp"
+            android:padding="18dp"
             android:text="@string/empty_shelf_hint"
-            android:textColor="#F8FAFC"
+            android:textColor="@color/medora_text_primary"
             android:textSize="14sp"
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Bottom Navy Action Bar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:background="@color/medora_navy"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingHorizontal="8dp">
-
-        <LinearLayout
-            android:id="@+id/btnImportPdf"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="+"
-                android:textColor="@color/medora_teal"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/import_pdf"
-                android:textColor="#E2E8F0"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/medora_glass_surface"
+        android:padding="4dp">
+        <TextView
             android:id="@+id/btnAllBookmarks"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="★"
-                android:textColor="@color/medora_cyan"
-                android:textSize="18sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/bookmarks"
-                android:textColor="#E2E8F0"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
+            style="@style/Widget.Medora.DockAction"
+            android:drawableTop="@drawable/ic_glass_bookmark"
+            android:text="@string/bookmarks" />
+        <TextView
             android:id="@+id/btnMedicalHistory"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🩺"
-                android:textColor="@color/medora_teal"
-                android:textSize="17sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/history"
-                android:textColor="#E2E8F0"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
+            style="@style/Widget.Medora.DockAction"
+            android:drawableTop="@drawable/ic_glass_history"
+            android:text="@string/history" />
+        <TextView
             android:id="@+id/btnShelfSettings"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⚙"
-                android:textColor="#F8FAFC"
-                android:textSize="18sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings"
-                android:textColor="#E2E8F0"
-                android:textSize="11sp" />
-        </LinearLayout>
+            style="@style/Widget.Medora.DockAction"
+            android:drawableTop="@drawable/ic_glass_settings"
+            android:text="@string/settings" />
     </LinearLayout>
-
 </LinearLayout>

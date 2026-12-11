@@ -4,11 +4,10 @@
     <color name="medora_surface">#131F33</color>
     <color name="medora_surface_variant">#1B2A42</color>
     <color name="medora_text_primary">#F1F5F9</color>
-    <color name="medora_text_secondary">#94A3B8</color>
+    <color name="medora_text_secondary">#B3C1D0</color>
     <color name="medora_border">#24344D</color>
     <color name="medora_chip_bg">#113B40</color>
     <color name="reader_bg">#0B1220</color>
-    <color name="toolbar_card_bg">#131F33</color>
     <color name="toolbar_card_text">#F1F5F9</color>
 
     <color name="brand_primary">#14B8A6</color>
@@ -16,4 +15,15 @@
     <color name="dialog_btn_positive">#2DD4BF</color>
     <color name="dialog_btn_negative">#CBD5E1</color>
     <color name="dialog_btn_neutral">#38BDF8</color>
+    <color name="glass_surface_top">#F2203544</color>
+    <color name="glass_surface_bottom">#D5162235</color>
+    <color name="glass_field_top">#ED233847</color>
+    <color name="glass_field_bottom">#E116293A</color>
+    <color name="glass_edge">#5468798C</color>
+    <color name="glass_hero_top">#214452</color>
+    <color name="glass_hero_bottom">#292947</color>
+    <color name="glass_canvas_top">#102B38</color>
+    <color name="glass_canvas_bottom">#252943</color>
+    <color name="glass_card">#E51D2D3F</color>
+    <color name="medora_teal_dark">#6DE2D3</color>
 </resources>

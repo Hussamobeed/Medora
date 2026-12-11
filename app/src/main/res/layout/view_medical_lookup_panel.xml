@@ -3,14 +3,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/medora_bg"
+    android:background="@drawable/medora_glass_canvas"
     android:orientation="vertical">
 
     <!-- Panel Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:background="@color/medora_navy"
+        android:background="@drawable/medora_glass_chrome"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp">
@@ -73,7 +73,7 @@
             android:layout_width="0dp"
             android:layout_height="38dp"
             android:layout_weight="1"
-            android:background="@color/medora_surface_variant"
+            android:background="@drawable/medora_glass_field"
             android:hint="Search medical term…"
             android:imeOptions="actionSearch"
             android:inputType="text"
@@ -88,7 +88,7 @@
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:layout_marginStart="8dp"
-            android:background="@color/medora_teal"
+            android:background="@drawable/medora_glass_chrome"
             android:gravity="center"
             android:paddingHorizontal="14dp"
             android:text="Search"
@@ -197,7 +197,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:background="@color/medora_surface_variant"
+                    android:background="@drawable/medora_glass_field"
                     android:padding="10dp"
                     android:text="@string/educational_disclaimer"
                     android:textColor="@color/medora_text_secondary"
@@ -232,41 +232,24 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="10dp"
-                android:paddingBottom="4dp">
+                android:paddingHorizontal="10dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnImageMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Smart" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <TextView
-                    android:id="@+id/btnGoogleImages"
-                    android:layout_width="0dp"
-                    android:layout_height="30dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@color/medora_surface_variant"
-                    android:gravity="center"
-                    android:text="Google Images ↗"
-                    android:textColor="@color/dialog_btn_neutral"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnBingImages"
-                    android:layout_width="0dp"
-                    android:layout_height="30dp"
-                    android:layout_weight="1"
-                    android:background="@color/medora_surface_variant"
-                    android:gravity="center"
-                    android:text="Bing Medical ↗"
-                    android:textColor="@color/medora_teal_dark"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:id="@+id/btnWebImages"
+                    style="@style/Widget.Medora.TextAction"
+                    android:text="@string/web_images" />
             </LinearLayout>
-
-            <Button
-                android:id="@+id/btnImageMode"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Smart" />
 
             <TextView
                 android:id="@+id/tvImageInterpretation"
@@ -368,7 +351,7 @@
                     android:id="@+id/btnSortNewest"
                     android:layout_width="wrap_content"
                     android:layout_height="28dp"
-                    android:background="@color/medora_surface_variant"
+                    android:background="@drawable/medora_glass_field"
                     android:gravity="center"
                     android:paddingHorizontal="10dp"
                     android:text="Newest"

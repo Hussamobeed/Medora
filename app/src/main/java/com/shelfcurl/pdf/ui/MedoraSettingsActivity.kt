@@ -277,18 +277,7 @@ class MedoraSettingsActivity : AppCompatActivity() {
             UpdateDialogHelper.runManualCheck(this, updateManager)
         }
 
-        binding.btnAboutMedora.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.app_full_name))
-                .setMessage(
-                    "${getString(R.string.app_tagline)}\n\n" +
-                        "Version: v${BuildConfig.VERSION_NAME}\n\n" +
-                        "Medora integrates uninterrupted PDF reading with multi-source medical terminology, anatomical media, and scientific literature.\n\n" +
-                        "${getString(R.string.educational_disclaimer)}"
-                )
-                .setPositiveButton("OK", null)
-                .show()
-        }
+        binding.btnAboutMedora.setOnClickListener { showMedoraAbout() }
     }
 
     private fun updateMedicalSettings(mutate: (com.shelfcurl.pdf.medical.model.MedicalLookupSettings) -> Unit) {

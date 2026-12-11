@@ -9,14 +9,12 @@ com.shelfcurl.pdf
 ├── data/LibraryRepository.kt           # Flat-JSON user study store (books/highlights/bookmarks/settings)
 ├── pdf/PdfPageEngine.kt                # Android PdfRenderer + PdfBox-Android text extraction
 ├── update/                             # GitHub Releases auto-updater (GitHubUpdateManager, UpdateDialogHelper)
-├── modules/MedoraModuleRegistry.kt     # Extension descriptors for future optional Medora modules
 ├── medical/
 │   ├── MedicalLookupRepository.kt      # Coordinates normalization, cache, parallel providers, study saves
 │   ├── MedicalLookupViewModel.kt       # StateFlow orchestration, Job cancellation, category & sort state
 │   ├── model/MedicalModels.kt          # Definitions, Images, Articles, RelatedTerms, ProviderStatus, Settings
 │   ├── cache/MedicalLookupDatabase.kt  # SQLiteOpenHelper (`medora_lookup.db`, 5 tables, 7-day cache TTL)
 │   ├── network/MedicalHttpClient.kt    # HTTPS-only OkHttp transport, retries/backoff, XXE-safe XML, HTML sanitizer
-│   ├── ocr/PdfOcrEngine.kt             # Non-disruptive OCR availability interface for scanned PDFs
 │   ├── provider/
 │   │   ├── MedicalSearchProvider.kt    # Uniform async provider interface + MedicalSearchRequest
 │   │   ├── WikipediaProvider.kt        # MediaWiki REST v1 medical/anatomical definitions & summaries
@@ -67,5 +65,5 @@ All tables live cleanly separated from user book JSON files:
 - **Phones (`sw < 600dp`):** Modal `MedicalLookupBottomSheet` (`BottomSheetDialogFragment`) sliding over `ReaderActivity` while preserving exact scroll/page state underneath.
 - **Tablets (`sw >= 600dp`):** Docked 380dp right-hand side panel inside `activity_reader.xml` (`medicalSidePanelContainer`), allowing simultaneous PDF reading and medical exploration side by side.
 
-## 5. Future Expansion (`MedoraModuleRegistry`)
-`MedoraModuleRegistry` exposes lightweight `MedoraFeatureModule` metadata descriptors for upcoming modules (`Medora Anatomy`, `Medora Clinical Atlas`, `Medora Surgical Atlas`, `Medora Flashcards`, `Medora AI`, and `Medora 3D Anatomy` referencing BodyParts3D / CC BY-SA 2.1 JP) without imposing compile-time or runtime bloat on the core reader.
+## 5. Scanned PDFs and extensions
+Scanned pages can use manual Medical Lookup. OCR and optional feature modules have no active integrations.

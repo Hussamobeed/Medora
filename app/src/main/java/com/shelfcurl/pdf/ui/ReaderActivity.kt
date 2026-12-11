@@ -369,28 +369,7 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
             binding.lookupSidePanelContainer,
             true
         )
-        sidePanelController = MedicalLookupPanelController(
-            binding = panelBinding,
-            context = this,
-            onSearchRequested = { q, refresh ->
-                lookupViewModel.lookup(
-                    rawQuery = q,
-                    bookId = book?.id,
-                    pageIndex = currentPage,
-                    forceRefresh = refresh
-                )
-            },
-            onTabSelected = { lookupViewModel.selectTab(it) },
-            onModeSelected = lookupViewModel::changeImageSearchMode,
-            onLoadMore = lookupViewModel::loadMoreImages,
-            onCategorySelected = { lookupViewModel.selectImageCategory(it) },
-            onSortSelected = { lookupViewModel.setResearchSortOrder(it) },
-            onBookmarkTerm = { lookupViewModel.toggleSaveCurrentTerm(book?.id, currentPage) },
-            onSaveDefinitionToNote = { onSaveDefinitionToCurrentNote(it) },
-            onSaveArticle = { onSaveArticleFromLookup(it) },
-            onImageClicked = { imgs, idx -> onOpenImageGallery(imgs, idx) },
-            onClose = { lookupViewModel.closePanel() }
-        )
+        sidePanelController = MedicalLookupPanelController.bind(panelBinding, lookupViewModel, this)
     }
 
     private fun openMedicalLookup(rawTerm: String, tab: MedicalLookupTab) {
@@ -463,12 +442,19 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         bar.post {
             val paneW = binding.readerPane.width
             val paneH = binding.readerPane.height
-            val maxX = (paneW - bar.width - 16).coerceAtLeast(16)
-            val x = (anchor.centerX() - bar.width / 2f).toInt().coerceIn(16, maxX)
-            val aboveY = (anchor.top - bar.height - 24).toInt()
-            val y = if (aboveY > 120) aboveY else (anchor.bottom + 44).toInt().coerceAtMost((paneH - bar.height - 140).coerceAtLeast(120))
-            bar.x = x.toFloat()
-            bar.y = y.toFloat()
+            val gap = 8f * resources.displayMetrics.density
+            val right = (paneW - bar.width - gap).coerceAtLeast(0f)
+            val x = (anchor.centerX() - bar.width / 2f).coerceIn(gap.coerceAtMost(right), right)
+            val ceiling = (binding.topBar.y + binding.topBar.height + gap)
+                .takeIf { binding.topBar.visibility == View.VISIBLE } ?: gap
+            val floor = (binding.bottomBar.y - gap)
+                .takeIf { binding.bottomBar.visibility == View.VISIBLE } ?: (paneH - gap)
+            val maxY = (floor - bar.height).coerceAtLeast(ceiling)
+            val above = anchor.top - bar.height - gap
+            val below = anchor.bottom + 28f * resources.displayMetrics.density
+            val y = if (above >= ceiling) above else below
+            bar.x = x
+            bar.y = y.coerceIn(ceiling, maxY)
         }
     }
 

@@ -10,7 +10,7 @@
     <color name="medora_surface">#FFFFFF</color>
     <color name="medora_surface_variant">#EEF2F6</color>
     <color name="medora_text_primary">#1E293B</color>
-    <color name="medora_text_secondary">#64748B</color>
+    <color name="medora_text_secondary">#4D6078</color>
     <color name="medora_border">#E2E8F0</color>
     <color name="medora_chip_bg">#E6F7F5</color>
 
@@ -18,18 +18,7 @@
     <color name="shelf_bar_bg">#10243D</color>
     <color name="shelf_bar_text">#F8FAFC</color>
     <color name="shelf_wood_dark">#3B1E0C</color>
-    <color name="shelf_wood_mid">#6E3B1B</color>
-    <color name="shelf_wood_light">#8F5027</color>
-    <color name="shelf_wood_plank_top">#A46133</color>
-    <color name="shelf_wood_plank_edge">#4D2610</color>
     <color name="reader_bg">#EEF2F6</color>
-    <color name="selection_blue">#5514B8A6</color>
-    <color name="handle_blue">#0F766E</color>
-    <color name="highlight_yellow">#66FACC15</color>
-    <color name="highlight_green">#664ADE80</color>
-    <color name="highlight_pink">#66F472B6</color>
-    <color name="highlight_blue">#6660A5FA</color>
-    <color name="toolbar_card_bg">#FFFFFF</color>
     <color name="toolbar_card_text">#1E293B</color>
 
     <!-- Material & AlertDialog High-Contrast Tokens -->
@@ -38,4 +27,14 @@
     <color name="dialog_btn_positive">#0F766E</color>
     <color name="dialog_btn_negative">#475569</color>
     <color name="dialog_btn_neutral">#0284C7</color>
+    <color name="glass_surface_top">#F7FFFFFF</color>
+    <color name="glass_surface_bottom">#DCEAF4FA</color>
+    <color name="glass_field_top">#F5FFFFFF</color>
+    <color name="glass_field_bottom">#D5E4F1F6</color>
+    <color name="glass_edge">#ACC0D3</color>
+    <color name="glass_hero_top">#E6F9F6</color>
+    <color name="glass_hero_bottom">#E8E8FA</color>
+    <color name="glass_canvas_top">#D5ECEF</color>
+    <color name="glass_canvas_bottom">#DEDFF6</color>
+    <color name="glass_card">#EFFFFFFF</color>
 </resources>

@@ -152,7 +152,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
         result?.providerStatuses?.containsValue(ProviderStatus.LOADING) == true
 
     private fun withCategoryImages(result: MedicalLookupResult): MedicalLookupResult =
-        result.copy(images = RelevanceRanker.rankImages(DuplicateDetector.deduplicateImages(result.images + categoryImages),
+        if (categoryImages.isEmpty()) result else result.copy(images = RelevanceRanker.rankImages(DuplicateDetector.deduplicateImages(result.images + categoryImages),
             listOf(result.normalizedQuery), _uiState.value.mode, repository.getSettings(), _uiState.value.interpretation?.region))
 
     fun setResearchSortOrder(order: ResearchSortOrder) {

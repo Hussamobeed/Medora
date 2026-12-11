@@ -24,10 +24,12 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:layout_gravity="top"
-            android:background="#F010243D"
+            android:background="@drawable/medora_glass_chrome"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp">
+            android:paddingHorizontal="8dp"
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginTop="8dp">
 
             <TextView
                 android:id="@+id/btnBack"
@@ -90,11 +92,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
-            android:background="#F010243D"
+            android:background="@drawable/medora_glass_chrome"
             android:orientation="vertical"
             android:paddingHorizontal="12dp"
             android:paddingTop="8dp"
-            android:paddingBottom="10dp">
+            android:paddingBottom="10dp"
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginBottom="8dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -106,7 +110,7 @@
                     android:id="@+id/btnPrevPage"
                     android:layout_width="36dp"
                     android:layout_height="32dp"
-                    android:background="#1E3A5F"
+                    android:background="@drawable/medora_glass_chrome"
                     android:gravity="center"
                     android:text="◀"
                     android:textColor="#FFFFFF"
@@ -123,7 +127,7 @@
                     android:id="@+id/btnNextPage"
                     android:layout_width="36dp"
                     android:layout_height="32dp"
-                    android:background="#1E3A5F"
+                    android:background="@drawable/medora_glass_chrome"
                     android:gravity="center"
                     android:text="▶"
                     android:textColor="#FFFFFF"
@@ -150,7 +154,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="28dp"
                     android:layout_marginEnd="8dp"
-                    android:background="#1E3A5F"
+                    android:background="@drawable/medora_glass_chrome"
                     android:gravity="center"
                     android:paddingHorizontal="10dp"
                     android:text="L->R"
@@ -161,7 +165,7 @@
                     android:id="@+id/btnToggleCurl"
                     android:layout_width="wrap_content"
                     android:layout_height="28dp"
-                    android:background="#1E3A5F"
+                    android:background="@drawable/medora_glass_chrome"
                     android:gravity="center"
                     android:paddingHorizontal="10dp"
                     android:text="Curl: ON"
@@ -174,60 +178,66 @@
         <LinearLayout
             android:id="@+id/selectionToolbar"
             android:layout_width="wrap_content"
+            android:layout_marginHorizontal="8dp"
             android:layout_height="wrap_content"
-            android:background="@color/toolbar_card_bg"
+            android:background="@drawable/medora_glass_surface"
             android:elevation="12dp"
             android:orientation="vertical"
             android:padding="6dp"
             android:visibility="gone">
 
             <!-- Medora Medical Lookup Row -->
-            <LinearLayout
-                android:id="@+id/rowMedoraLookupActions"
+            <HorizontalScrollView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/btnMedicalLookup"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/rowMedoraLookupActions"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@color/medora_teal"
-                    android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="@string/medical_lookup"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="4dp">
 
-                <TextView
-                    android:id="@+id/btnLookupImages"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@color/medora_chip_bg"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/search_images"
-                    android:textColor="@color/medora_teal_dark"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/btnMedicalLookup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/medora_glass_hero"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/medical_lookup"
+                        android:textColor="@color/medora_text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnLookupResearch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:background="@color/medora_chip_bg"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/search_research"
-                    android:textColor="@color/medora_teal_dark"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+                    <TextView
+                        android:id="@+id/btnLookupImages"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@color/medora_chip_bg"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/search_images"
+                        android:textColor="@color/medora_teal_dark"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnLookupResearch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@color/medora_chip_bg"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/search_research"
+                        android:textColor="@color/medora_teal_dark"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </HorizontalScrollView>
 
             <!-- Color swatches row -->
             <LinearLayout
@@ -267,83 +277,88 @@
             </LinearLayout>
 
             <!-- Original Action buttons row -->
-            <LinearLayout
+            <HorizontalScrollView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/btnCopy"
+                android:scrollbars="none">
+                <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/copy"
-                    android:textColor="@color/toolbar_card_text"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/btnHighlight"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/highlight"
-                    android:textColor="@color/toolbar_card_text"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/btnCopy"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/copy"
+                        android:textColor="@color/toolbar_card_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnNote"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/note"
-                    android:textColor="@color/toolbar_card_text"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/btnHighlight"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/highlight"
+                        android:textColor="@color/toolbar_card_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnTranslate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/translate"
-                    android:textColor="@color/dialog_btn_neutral"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/btnNote"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/note"
+                        android:textColor="@color/toolbar_card_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnShare"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/share"
-                    android:textColor="@color/toolbar_card_text"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/btnTranslate"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/translate"
+                        android:textColor="@color/dialog_btn_neutral"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnMore"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/more"
-                    android:textColor="@color/toolbar_card_text"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+                    <TextView
+                        android:id="@+id/btnShare"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/share"
+                        android:textColor="@color/toolbar_card_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnMore"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:text="@string/more"
+                        android:textColor="@color/toolbar_card_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </HorizontalScrollView>
         </LinearLayout>
     </FrameLayout>
 

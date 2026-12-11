@@ -44,9 +44,11 @@ class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
             val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             if (sheet != null) {
                 val behavior = BottomSheetBehavior.from(sheet)
-                behavior.peekHeight = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+                val availableHeight = requireActivity().window.decorView.height
+                    .takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+                sheet.layoutParams = sheet.layoutParams.apply { height = (availableHeight * 0.92f).toInt() }
+                behavior.peekHeight = (availableHeight * 0.62f).toInt()
                 behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                sheet.layoutParams.height = (resources.displayMetrics.heightPixels * 0.86f).toInt()
             }
         }
         return dialog
@@ -63,34 +65,9 @@ class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val host = activity as? HostCallbacks
-        controller = MedicalLookupPanelController(
-            binding = binding,
-            context = requireContext(),
-            onSearchRequested = { q, refresh ->
-                viewModel.lookup(
-                    rawQuery = q,
-                    bookId = host?.getActiveBookId(),
-                    pageIndex = host?.getActivePageIndex(),
-                    forceRefresh = refresh
-                )
-            },
-            onTabSelected = { viewModel.selectTab(it) },
-            onModeSelected = viewModel::changeImageSearchMode,
-            onLoadMore = viewModel::loadMoreImages,
-            onCategorySelected = { viewModel.selectImageCategory(it) },
-            onSortSelected = { viewModel.setResearchSortOrder(it) },
-            onBookmarkTerm = {
-                viewModel.toggleSaveCurrentTerm(host?.getActiveBookId(), host?.getActivePageIndex())
-            },
-            onSaveDefinitionToNote = { host?.onSaveDefinitionToCurrentNote(it) },
-            onSaveArticle = { host?.onSaveArticleFromLookup(it) },
-            onImageClicked = { imgs, idx -> host?.onOpenImageGallery(imgs, idx) },
-            onClose = {
-                viewModel.closePanel()
-                dismissAllowingStateLoss()
-            }
-        )
+        controller = MedicalLookupPanelController.bind(binding, viewModel, activity as? HostCallbacks) {
+            dismissAllowingStateLoss()
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -99,6 +76,11 @@ class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
                 }
             }
         }
+    }
+
+    override fun onCancel(dialog: android.content.DialogInterface) {
+        viewModel.closePanel()
+        super.onCancel(dialog)
     }
 
     override fun onDestroyView() {

@@ -11,7 +11,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
-import com.shelfcurl.pdf.BuildConfig
 import com.shelfcurl.pdf.R
 import com.shelfcurl.pdf.data.LibraryRepository
 import com.shelfcurl.pdf.databinding.ActivityBookshelfBinding
@@ -63,7 +62,7 @@ class BookshelfActivity : AppCompatActivity() {
         updateManager = GitHubUpdateManager(this)
         UpdateDialogHelper.runSilentAutoCheck(this, updateManager)
 
-        val spanCount = if (resources.configuration.screenWidthDp >= 600) 4 else 3
+        val spanCount = (resources.configuration.screenWidthDp / 152).coerceIn(2, 6)
         adapter = BookshelfAdapter(
             onBookClick = { openBook(it) },
             onBookDelete = { confirmDeleteBook(it) }
@@ -71,14 +70,12 @@ class BookshelfActivity : AppCompatActivity() {
         binding.rvBookshelf.layoutManager = GridLayoutManager(this, spanCount)
         binding.rvBookshelf.adapter = adapter
 
-        applyLibraryVisualStyle()
-
         binding.btnEdit.setOnClickListener {
             adapter.editMode = !adapter.editMode
             binding.btnEdit.text = getString(if (adapter.editMode) R.string.done else R.string.edit)
         }
 
-        binding.btnAbout.setOnClickListener { showAboutDialog() }
+        binding.btnAbout.setOnClickListener { showMedoraAbout() }
 
         binding.btnImportPdf.setOnClickListener {
             pickPdfLauncher.launch(arrayOf("application/pdf"))
@@ -119,13 +116,15 @@ class BookshelfActivity : AppCompatActivity() {
             val padTop = (8 * resources.displayMetrics.density).toInt()
             val padBottom = (12 * resources.displayMetrics.density).toInt()
             binding.rvBookshelf.setPadding(padH, padTop, padH, padBottom)
-            binding.bookshelfRoot.setBackgroundColor(ContextCompat.getColor(this, R.color.medora_bg))
+            binding.bookshelfRoot.setBackgroundResource(R.drawable.medora_glass_canvas)
         }
     }
 
     private fun loadBooks() {
         val books = repository.getBooks()
         adapter.submitList(books)
+        binding.tvLibraryCount.text = resources.getQuantityString(R.plurals.library_pdf_count, books.size, books.size)
+        binding.btnEdit.isEnabled = books.isNotEmpty()
         binding.tvEmptyHint.visibility = if (books.isEmpty()) View.VISIBLE else View.GONE
     }
 
@@ -171,19 +170,6 @@ class BookshelfActivity : AppCompatActivity() {
                 startActivity(intent)
             }
             .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun showAboutDialog() {
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.app_full_name))
-            .setMessage(
-                "${getString(R.string.app_tagline)}\n\n" +
-                    "Version: v${BuildConfig.VERSION_NAME}\n\n" +
-                    "Medora combines uninterrupted PDF reading with integrated medical terminology, anatomical visuals, and scientific literature exploration.\n\n" +
-                    "${getString(R.string.educational_disclaimer)}"
-            )
-            .setPositiveButton("OK", null)
             .show()
     }
 }

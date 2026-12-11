@@ -3,7 +3,6 @@
     <string name="app_name">Medora</string>
     <string name="app_full_name">Medora – Smart Medical Reader</string>
     <string name="app_tagline">Read. Explore. Understand.</string>
-    <string name="library_title">Medora</string>
     <string name="edit">Edit</string>
     <string name="done">Done</string>
     <string name="import_pdf">Import PDF</string>
@@ -27,4 +26,11 @@
     <string name="search_images">Images</string>
     <string name="search_research">Research</string>
     <string name="educational_disclaimer">Educational reference only — not clinical decision support or medical advice.</string>
+    <string name="library_title">Your library</string>
+    <string name="library_about">About</string>
+    <plurals name="library_pdf_count">
+        <item quantity="one">%d PDF</item>
+        <item quantity="other">%d PDFs</item>
+    </plurals>
+    <string name="web_images">Web image search</string>
 </resources>
