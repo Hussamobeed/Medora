@@ -4,7 +4,11 @@ import com.shelfcurl.pdf.medical.model.ImageCategory
 import com.shelfcurl.pdf.medical.model.MedicalArticleItem
 import com.shelfcurl.pdf.medical.model.MedicalDefinition
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
-import com.shelfcurl.pdf.medical.model.ProviderId
+import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
+import com.shelfcurl.pdf.medical.model.ImageSearchMode
+import com.shelfcurl.pdf.medical.model.MedicalLookupSettings
+import com.shelfcurl.pdf.medical.model.ImageRankingWeights
+import java.net.URI
 
 /** Ranks definitions, images, and literature by medical relevance and metadata quality. */
 object RelevanceRanker {
@@ -25,33 +29,57 @@ object RelevanceRanker {
         }
     }
 
+    private val clinicalCategories = setOf(
+        ImageCategory.CLINICAL_PHOTO, ImageCategory.CT, ImageCategory.MRI, ImageCategory.XRAY,
+        ImageCategory.ULTRASOUND, ImageCategory.HISTOLOGY, ImageCategory.ENDOSCOPY,
+        ImageCategory.PATHOLOGY, ImageCategory.SURGICAL
+    )
+    private val credibleDomains = setOf(
+        "ncbi.nlm.nih.gov", "europepmc.org", "radiopaedia.org", "teachmeanatomy.info",
+        "kenhub.com", "anatomyatlases.org", "medicine.uiowa.edu", "openstax.org", "commons.wikimedia.org"
+    )
+
     fun rankImages(
         images: List<MedicalImageItem>,
-        expandedQueries: List<String>
+        expandedQueries: List<String>,
+        mode: ImageSearchMode = ImageSearchMode.SMART,
+        settings: MedicalLookupSettings = MedicalLookupSettings(),
+        region: String? = null
     ): List<MedicalImageItem> {
         val terms = expandedQueries.map { it.lowercase() }
-        return images.sortedByDescending { img ->
-            var score = if (img.relatedAnatomy == null) 0.0 else -200.0
-            val hay = "${img.title} ${img.caption}".lowercase()
-            if (HumanMedicalFilter.isNonHumanContent(hay)) score -= 100.0
-            if (HumanMedicalFilter.hasHumanMedicalSignal(hay)) score += 15.0
-            if (terms.any { hay.contains(it) }) score += 40.0
-            if (ImageCategory.ANATOMY in img.categories) score += 26.0
-            if (ImageCategory.ENDOSCOPY in img.categories ||
-                ImageCategory.CT in img.categories ||
-                ImageCategory.MRI in img.categories ||
-                ImageCategory.SURGICAL in img.categories ||
-                ImageCategory.CADAVERIC in img.categories
-            ) {
-                score += 20.0
+        val weights = settings.imageWeights ?: ImageRankingWeights()
+        return images.map { image ->
+            val text = "${image.title} ${image.caption}".lowercase()
+            val categories = image.categories + WikimediaCommonsProvider.classifyFromVerifiedMetadata(image.title, image.caption, "")
+            val relevance = when {
+                image.relatedAnatomy != null -> .25
+                terms.any { text.contains(it) } -> 1.0
+                else -> .75
             }
-            if (img.provider == ProviderId.OPEN_I_NLM) score += 18.0
-            if (img.provider == ProviderId.WIKIMEDIA_COMMONS) score += 12.0
-            if (img.provider == ProviderId.EUROPE_PMC) score += 10.0
-            if (img.width >= 600 && img.height >= 400) score += 8.0
-            if (img.license.isNotBlank() && img.author.isNotBlank()) score += 4.0
-            score
-        }
+            val educational = when {
+                ImageCategory.LABELED in categories -> 1.0
+                ImageCategory.DIAGRAM in categories -> .85
+                ImageCategory.SCIENTIFIC in categories -> .70
+                image.caption.length > 75 -> .50
+                else -> .20
+            }
+            val host = runCatching { URI(image.sourceUrl).host?.lowercase() }.getOrNull().orEmpty()
+            val source = settings.sourceCredibility?.get(host)?.coerceIn(0.0, 1.0) ?: when {
+                credibleDomains.any { host == it || host.endsWith(".$it") } -> 1.0
+                host.endsWith(".edu") || host.endsWith(".ac.uk") -> .80
+                else -> .35
+            }
+            val context = if (region != null && text.contains(region.lowercase())) 1.0 else .50
+            val quality = minOf(image.width, image.height).coerceIn(0, 800) / 800.0
+            val clinical = categories.any { it in clinicalCategories }
+            val educationCriterion = if (mode == ImageSearchMode.CLINICAL) {
+                if (clinical) 1.0 else .10
+            } else educational
+            val score = relevance * weights.relevance + educationCriterion * weights.education +
+                source * weights.source + context * weights.context + quality * weights.quality
+            image.copy(categories = categories, medicalRelevance = relevance, educationalValue = educational) to score
+        }.sortedWith(compareBy<Pair<MedicalImageItem, Double>> { it.first.relatedAnatomy != null }
+            .thenByDescending { it.second }).map { it.first }
     }
 
     fun rankArticles(

@@ -23,12 +23,14 @@ import com.shelfcurl.pdf.medical.provider.MedicalSearchProvider
 import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
 import com.shelfcurl.pdf.medical.provider.OpenINlmProvider
 import com.shelfcurl.pdf.medical.provider.OpenverseProvider
+import com.shelfcurl.pdf.medical.provider.SerperImageProvider
+import com.shelfcurl.pdf.medical.model.ImageSearchMode
+import com.shelfcurl.pdf.medical.search.MedicalQueryIntelligenceEngine
 import com.shelfcurl.pdf.medical.provider.PubMedProvider
 import com.shelfcurl.pdf.medical.provider.WikimediaCommonsProvider
 import com.shelfcurl.pdf.medical.provider.WikipediaProvider
 import com.shelfcurl.pdf.medical.search.DuplicateDetector
 import com.shelfcurl.pdf.medical.search.MedicalQueryExpander
-import com.shelfcurl.pdf.medical.search.QueryNormalizer
 import com.shelfcurl.pdf.medical.search.RelevanceRanker
 import com.shelfcurl.pdf.medical.search.ResultAggregator
 import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
@@ -50,6 +52,7 @@ import java.util.concurrent.TimeUnit
 class MedicalLookupRepository(
     private val context: Context,
     private val providers: List<MedicalSearchProvider> = listOf(
+        SerperImageProvider(),
         WikipediaProvider(),
         OpenINlmProvider(),
         WikimediaCommonsProvider(),
@@ -64,7 +67,7 @@ class MedicalLookupRepository(
     private val db = MedicalLookupDatabase.getInstance(context)
     private val dao = db.dao()
     private val settingsFile = File(context.filesDir, "medora_lookup_settings.json")
-    private val cacheTtlMs = TimeUnit.DAYS.toMillis(7)
+    private val fallbackImageProviders = setOf(ProviderId.WIKIMEDIA_COMMONS, ProviderId.OPENVERSE, ProviderId.OPEN_I_NLM)
 
     fun getSettings(): MedicalLookupSettings {
         if (!settingsFile.exists()) return MedicalLookupSettings()
@@ -81,10 +84,13 @@ class MedicalLookupRepository(
         rawQuery: String,
         bookId: String?,
         pageIndex: Int?,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        mode: ImageSearchMode = ImageSearchMode.SMART,
+        specialty: String? = null
     ): Flow<MedicalLookupResult> = channelFlow {
         val settings = getSettings()
-        val normalized = QueryNormalizer.normalize(rawQuery)
+        val interpretation = MedicalQueryIntelligenceEngine.interpret(rawQuery, mode, specialty)
+        val normalized = interpretation.term
         if (normalized.isBlank()) {
             send(MedicalLookupResult(rawQuery = rawQuery, normalizedQuery = ""))
             return@channelFlow
@@ -92,7 +98,7 @@ class MedicalLookupRepository(
 
         val lang = settings.searchLanguage.ifBlank { "en" }
         val legacyKey = "${lang}_${normalized.lowercase()}"
-        val cacheKey = "image-v3_$legacyKey"
+        val cacheKey = "image-v4_${mode.name}_${settings.hashCode()}_$legacyKey"
         dao.upsertHistory(
             SearchHistoryEntity(
                 queryKey = normalized.lowercase(),
@@ -104,11 +110,12 @@ class MedicalLookupRepository(
         )
 
         val online = MedicalHttpClient.isNetworkAvailable(context)
-        val cached = (dao.getCache(cacheKey) ?: if (!online) dao.getCache(legacyKey) else null)?.let { entity ->
+        val cached = (dao.getCache(cacheKey) ?: if (!online && mode == ImageSearchMode.SMART) dao.getCache("image-v3_$legacyKey") ?: dao.getCache(legacyKey) else null)?.let { entity ->
             runCatching { gson.fromJson(entity.payloadJson, MedicalLookupResult::class.java) }
                 .getOrNull()?.let { result ->
                     result.copy(
-                        images = result.images.filter { MedicalImagePolicy.accepts(it, normalized) },
+                        images = result.images.filter { MedicalImagePolicy.accepts(it, normalized, mode = mode) },
+                        rawQuery = rawQuery,
                         isFromCache = true,
                         cachedAtMs = entity.updatedAtMs
                     )
@@ -134,7 +141,7 @@ class MedicalLookupRepository(
             return@channelFlow
         }
 
-        val isCacheFresh = cached != null && cached.images.isNotEmpty() && (System.currentTimeMillis() - cached.cachedAtMs) < cacheTtlMs
+        val isCacheFresh = cached != null && cached.images.isNotEmpty() && (System.currentTimeMillis() - cached.cachedAtMs) < TimeUnit.HOURS.toMillis(settings.imageCacheHours.coerceIn(1, 720).toLong())
         if (cached != null && !forceRefresh) {
             send(cached)
             if (isCacheFresh) return@channelFlow
@@ -147,7 +154,7 @@ class MedicalLookupRepository(
         val mutex = Mutex()
 
         val abbreviations = MedicalQueryExpander.disambiguateAbbreviation(normalized)
-        val expandedQueries = MedicalQueryExpander.expandQueries(normalized)
+        val expandedQueries = if (mode == ImageSearchMode.EXACT) listOf(normalized) else MedicalQueryExpander.expandQueries(normalized)
 
         send(
             MedicalLookupResult(
@@ -164,13 +171,31 @@ class MedicalLookupRepository(
             normalizedQuery = normalized,
             expandedQueries = expandedQueries,
             settings = settings,
-            categoryFilter = MedicalImagePolicy.requestedModality(normalized)
+            categoryFilter = MedicalImagePolicy.requestedModality(normalized),
+            mode = mode, interpretation = interpretation
         )
 
         coroutineScope {
+            val primary = enabledProviders.firstOrNull { it.id == ProviderId.SERPER }
+                ?.let { provider -> async {
+                    try {
+                        provider.search(request)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        ProviderSnapshot(provider.id, ProviderStatus.ERROR, "Image proxy response failed")
+                    }
+                } }
             enabledProviders.map { provider ->
                 async {
-                    val snap = runCatching { provider.search(request) }
+                    val snap = runCatching {
+                        when {
+                            provider.id == ProviderId.SERPER -> checkNotNull(primary).await()
+                            provider.id in fallbackImageProviders && (primary?.await()?.images?.size ?: 0) >= 4 ->
+                                ProviderSnapshot(provider.id, ProviderStatus.IDLE)
+                            else -> provider.search(request)
+                        }
+                    }
                         .getOrElse { err ->
                             if (err is CancellationException) throw err
                             ProviderSnapshot(
@@ -191,7 +216,7 @@ class MedicalLookupRepository(
                             abbreviations = abbreviations,
                             snapshots = snapshots.values.toList(),
                             statuses = statusMap,
-                            messages = messageMap
+                            messages = messageMap, mode = mode, settings = settings, region = interpretation.region
                         ))
                     }
                 }
@@ -206,7 +231,7 @@ class MedicalLookupRepository(
             abbreviations = abbreviations,
             snapshots = snapshots.values.toList(),
             statuses = statusMap,
-            messages = messageMap
+            messages = messageMap, mode = mode, settings = settings, region = interpretation.region
         )
         cacheResultIfUseful(cacheKey, normalized, lang, finalResult, settings.cacheLimitMb)
     }
@@ -308,13 +333,15 @@ class MedicalLookupRepository(
 
     suspend fun fetchCategoryImages(
         normalizedQuery: String,
-        category: ImageCategory
+        category: ImageCategory,
+        mode: ImageSearchMode = ImageSearchMode.SMART,
+        pageOffset: Int = 0
     ): List<MedicalImageItem> {
-        if (normalizedQuery.isBlank() || category == ImageCategory.ALL) return emptyList()
+        if (normalizedQuery.isBlank()) return emptyList()
         if (!MedicalHttpClient.isNetworkAvailable(context)) return emptyList()
         val settings = getSettings()
         val imageProviders = providers.filter {
-            (it.id == ProviderId.OPEN_I_NLM ||
+            (it.id == ProviderId.SERPER || it.id == ProviderId.OPEN_I_NLM ||
                 it.id == ProviderId.WIKIMEDIA_COMMONS ||
                 it.id == ProviderId.OPENVERSE) &&
                 settings.isProviderEnabled(it.id)
@@ -325,7 +352,9 @@ class MedicalLookupRepository(
             normalizedQuery = normalizedQuery,
             expandedQueries = MedicalQueryExpander.expandQueries(normalizedQuery),
             settings = settings,
-            categoryFilter = category
+            categoryFilter = category,
+            mode = mode,
+            pageOffset = pageOffset
         )
         val collected = mutableListOf<MedicalImageItem>()
         coroutineScope {
@@ -341,7 +370,7 @@ class MedicalLookupRepository(
         }
         return RelevanceRanker.rankImages(
             DuplicateDetector.deduplicateImages(collected),
-            req.expandedQueries
+            req.expandedQueries, mode, settings
         )
     }
 

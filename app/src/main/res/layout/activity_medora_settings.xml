@@ -181,6 +181,15 @@
                     android:textSize="14sp" />
 
                 <TextView
+                    android:id="@+id/rowSerperProxy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:padding="12dp"
+                    android:text="Serper image proxy"
+                    android:textColor="@color/medora_text_primary" />
+
+                <TextView
                     android:id="@+id/rowCacheLimit"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"

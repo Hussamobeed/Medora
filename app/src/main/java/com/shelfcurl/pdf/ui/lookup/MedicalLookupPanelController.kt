@@ -3,6 +3,11 @@ package com.shelfcurl.pdf.ui.lookup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.shelfcurl.pdf.medical.model.ImageSearchMode
 import android.content.Intent
 import android.net.Uri
 import android.view.LayoutInflater
@@ -48,6 +53,8 @@ class MedicalLookupPanelController(
     private val binding: ViewMedicalLookupPanelBinding,
     private val context: Context,
     private val onSearchRequested: (String, Boolean) -> Unit,
+    private val onModeSelected: (ImageSearchMode) -> Unit,
+    private val onLoadMore: () -> Unit,
     private val onTabSelected: (MedicalLookupTab) -> Unit,
     private val onCategorySelected: (ImageCategory) -> Unit,
     private val onSortSelected: (ResearchSortOrder) -> Unit,
@@ -62,7 +69,13 @@ class MedicalLookupPanelController(
     private val repository by lazy { MedicalLookupRepository(context.applicationContext) }
     private val imageAdapter = MedicalImageAdapter(
         allowOriginal = { !repository.getSettings().wifiOnlyHiRes || MedicalHttpClient.isWifiConnected(context) },
-        onClick = onImageClicked
+        onClick = onImageClicked,
+        onSave = { view, item ->
+            view.findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
+                repository.saveImage(item, latestQueryForImages)
+                Toast.makeText(context, "Saved image reference", Toast.LENGTH_SHORT).show()
+            }
+        }
     )
     private val articleAdapter = MedicalArticleAdapter(
         onSave = onSaveArticle,
@@ -131,22 +144,33 @@ class MedicalLookupPanelController(
         }
         binding.btnSortRelevance.setOnClickListener { onSortSelected(ResearchSortOrder.RELEVANCE) }
         binding.btnSortNewest.setOnClickListener { onSortSelected(ResearchSortOrder.DATE_DESC) }
+        binding.btnImageMode.setOnClickListener {
+            val modes = ImageSearchMode.values()
+            AlertDialog.Builder(context).setTitle("Image search mode")
+                .setItems(modes.map { it.label }.toTypedArray()) { _, index -> onModeSelected(modes[index]) }
+                .show()
+        }
+        binding.btnMoreImages.setOnClickListener { onLoadMore() }
         binding.btnGoogleImages.setOnClickListener { openExternalImageSearch(useGoogle = true) }
         binding.btnBingImages.setOnClickListener { openExternalImageSearch(useGoogle = false) }
     }
 
     private var latestQueryForImages: String = ""
+    private var latestMode = ImageSearchMode.SMART
+    private var latestInterpretation: com.shelfcurl.pdf.medical.search.MedicalInterpretation? = null
     private var latestCategoryForImages: ImageCategory = ImageCategory.ALL
 
     private fun openExternalImageSearch(useGoogle: Boolean) {
         val q = binding.etLookupQuery.text.toString().trim().ifBlank { latestQueryForImages }
         if (q.isBlank()) return
         val term = QueryNormalizer.normalize(q)
+        val interpretation = latestInterpretation?.takeIf { it.original == term }
+        val evaluated = interpretation?.term ?: term
         val request = MedicalSearchRequest(
-            term, MedicalQueryExpander.expandQueries(term), repository.getSettings(),
-            categoryFilter = latestCategoryForImages
+            evaluated, MedicalQueryExpander.expandQueries(evaluated), repository.getSettings(),
+            categoryFilter = latestCategoryForImages, mode = latestMode, interpretation = interpretation
         )
-        val fullQuery = MedicalImagePolicy.searchQueries(request).firstOrNull() ?: "$term human medical"
+        val fullQuery = MedicalImagePolicy.searchQueries(request).firstOrNull() ?: term
         val encoded = URLEncoder.encode(fullQuery.trim(), "UTF-8")
         val url = if (useGoogle) {
             "https://www.google.com/search?tbm=isch&q=$encoded"
@@ -157,10 +181,30 @@ class MedicalLookupPanelController(
     }
 
     fun render(state: MedicalLookupUiState) {
+        latestMode = state.mode
+        latestInterpretation = state.interpretation
+        binding.btnImageMode.text = state.mode.label
+        binding.btnMoreImages.isEnabled = !state.isLoading && !state.isOffline
+        binding.btnMoreImages.visibility = if (state.result?.images?.isNotEmpty() == true) View.VISIBLE else View.GONE
+        val interpretation = state.interpretation
+        binding.tvImageInterpretation.text = if (interpretation == null) "" else buildString {
+            if (interpretation.original.isNotBlank() && interpretation.original != interpretation.term) {
+                append(interpretation.original).append(" → ").append(interpretation.term)
+            }
+            listOfNotNull(interpretation.region, interpretation.specialty).forEach {
+                if (isNotEmpty()) append(" · ")
+                append(it)
+            }
+            if (interpretation.alternatives.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append("Possible terms: ").append(interpretation.alternatives.joinToString())
+            }
+        }
+        binding.tvImageInterpretation.visibility = if (binding.tvImageInterpretation.text.isBlank()) View.GONE else View.VISIBLE
         latestQueryForImages = state.normalizedQuery
         latestCategoryForImages = state.selectedCategory
-        if (binding.etLookupQuery.text.toString() != state.normalizedQuery && !binding.etLookupQuery.hasFocus()) {
-            binding.etLookupQuery.setText(state.normalizedQuery)
+        if (binding.etLookupQuery.text.toString() != state.rawQuery && !binding.etLookupQuery.hasFocus()) {
+            binding.etLookupQuery.setText(state.rawQuery)
         }
         binding.tvLookupHeaderTitle.text = state.normalizedQuery.ifBlank { context.getString(R.string.medical_lookup) }
         binding.btnBookmarkTerm.text = if (state.isTermSaved) "★" else "☆"
@@ -191,6 +235,10 @@ class MedicalLookupPanelController(
                 binding.tvStatusBanner.visibility = View.VISIBLE
                 binding.tvStatusBanner.text = "No internet connection — connect to search online medical providers"
             }
+            state.errorMessage != null -> {
+                binding.tvStatusBanner.visibility = View.VISIBLE
+                binding.tvStatusBanner.text = state.errorMessage
+            }
             res?.isFromCache == true -> {
                 binding.tvStatusBanner.visibility = View.VISIBLE
                 binding.tvStatusBanner.text = "Loaded from local cache (tap ↻ to refresh)"
@@ -218,13 +266,14 @@ class MedicalLookupPanelController(
         }
 
         // Abbreviations
-        val abbrevs = res?.abbreviationCandidates.orEmpty()
-        binding.hsvAbbreviations.visibility = if (abbrevs.isNotEmpty()) View.VISIBLE else View.GONE
+        val alternatives = (interpretation?.alternatives.orEmpty() +
+            res?.abbreviationCandidates.orEmpty().map { it.expansion }).distinct()
+        binding.hsvAbbreviations.visibility = if (alternatives.isNotEmpty()) View.VISIBLE else View.GONE
         binding.chipGroupAbbreviations.removeAllViews()
-        abbrevs.forEach { cand ->
+        alternatives.forEach { option ->
             val chip = Chip(context).apply {
-                text = "${cand.abbreviation}: ${cand.expansion}"
-                setOnClickListener { onSearchRequested(cand.expansion, false) }
+                text = option
+                setOnClickListener { onSearchRequested(option, false) }
             }
             binding.chipGroupAbbreviations.addView(chip)
         }
@@ -460,7 +509,8 @@ class MedicalLookupPanelController(
 
     private class MedicalImageAdapter(
         private val allowOriginal: () -> Boolean,
-        private val onClick: (List<MedicalImageItem>, Int) -> Unit
+        private val onClick: (List<MedicalImageItem>, Int) -> Unit,
+        private val onSave: (View, MedicalImageItem) -> Unit
     ) : RecyclerView.Adapter<MedicalImageAdapter.ImageVH>() {
 
         private var items: List<MedicalImageItem> = emptyList()
@@ -485,11 +535,18 @@ class MedicalLookupPanelController(
             private val ivThumb: ImageView = v.findViewById(R.id.ivThumb)
             private val tvTitle: TextView = v.findViewById(R.id.tvImageTitle)
             private val tvMeta: TextView = v.findViewById(R.id.tvImageMeta)
+            private val save: View = v.findViewById(R.id.btnSaveImageReference)
 
             fun bind(item: MedicalImageItem) {
                 tvTitle.text = item.relatedAnatomy?.let { "Related anatomy · $it" } ?: item.title
-                val attribution = "${item.sourceName} · ${item.author} · ${item.license}"
+                val attribution = listOfNotNull(
+                    item.sourceName, item.categories.firstOrNull { it != ImageCategory.ALL }?.label,
+                    "Labeled in source metadata".takeIf { ImageCategory.LABELED in item.categories },
+                    "${item.width} × ${item.height}".takeIf { item.width > 0 && item.height > 0 },
+                    item.author, item.license
+                ).joinToString(" · ")
                 tvMeta.text = attribution
+                save.setOnClickListener { onSave(itemView, item) }
                 ivThumb.contentDescription = item.title
                 ivThumb.loadMedicalImage(item, allowOriginal = allowOriginal()) {
                     tvMeta.text = "$attribution\nImage unavailable. Tap to open details."

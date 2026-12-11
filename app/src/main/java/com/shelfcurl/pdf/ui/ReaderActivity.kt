@@ -381,6 +381,8 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
                 )
             },
             onTabSelected = { lookupViewModel.selectTab(it) },
+            onModeSelected = lookupViewModel::changeImageSearchMode,
+            onLoadMore = lookupViewModel::loadMoreImages,
             onCategorySelected = { lookupViewModel.selectImageCategory(it) },
             onSortSelected = { lookupViewModel.setResearchSortOrder(it) },
             onBookmarkTerm = { lookupViewModel.toggleSaveCurrentTerm(book?.id, currentPage) },
@@ -399,10 +401,13 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         lastLookupText = selectedText
         lastLookupRects = selectedRects
         lastLookupPage = renderedPage
+        val context = binding.pdfView.localSearchContext() + " " + book?.title.orEmpty()
+        val specialty = com.shelfcurl.pdf.medical.search.MedicalQueryIntelligenceEngine.detectSpecialty(context)
         binding.pdfView.clearSelection()
         lookupViewModel.lookup(
             rawQuery = rawTerm,
             initialTab = tab,
+            specialty = specialty,
             bookId = book?.id,
             pageIndex = currentPage
         )

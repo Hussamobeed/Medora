@@ -3,6 +3,8 @@ package com.shelfcurl.pdf.medical.network
 import android.widget.ImageView
 import coil.dispose
 import coil.load
+import coil.request.CachePolicy
+import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 
@@ -26,6 +28,7 @@ fun ImageView.loadMedicalImage(
         }
         load(url) {
             crossfade(true)
+            if (item.provider == ProviderId.SERPER) diskCachePolicy(CachePolicy.DISABLED)
             listener(onError = { _, _ -> attempt(index + 1) })
         }
     }

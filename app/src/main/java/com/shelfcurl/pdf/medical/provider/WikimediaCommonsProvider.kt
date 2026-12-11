@@ -185,7 +185,7 @@ class WikimediaCommonsProvider(
             ) {
                 tags.add(ImageCategory.CADAVERIC)
             }
-            if (containsAny(combined, "computed tomography", "ct scan", "hrct", "ct-scan", "axial ct", "coronal ct")) {
+            if (Regex("""\b(?:ct|hrct)\b""").containsMatchIn(combined) || containsAny(combined, "computed tomography", "computertomografie")) {
                 tags.add(ImageCategory.CT)
             }
             if (containsAny(combined, "magnetic resonance", "mri", "t1-weighted", "t2-weighted", "flair", "mr imaging")) {
@@ -200,6 +200,17 @@ class WikimediaCommonsProvider(
             if (containsAny(combined, "surgery", "surgical", "intraoperative", "tympanoplasty", "mastoidectomy", "myringoplasty", "sinus surgery", "resection", "operative")) {
                 tags.add(ImageCategory.SURGICAL)
             }
+            if (containsAny(combined, "labelled", "labeled", "annotated", "annotation", "annotiert", "arrows indicate", "arrowheads indicate")) {
+                tags += setOf(ImageCategory.EDUCATIONAL, ImageCategory.LABELED)
+            }
+            if (containsAny(combined, "diagram", "illustration", "schematic")) {
+                tags += setOf(ImageCategory.DIAGRAM, ImageCategory.EDUCATIONAL)
+            }
+            if (containsAny(combined, "clinical photograph", "clinical photo")) tags += ImageCategory.CLINICAL_PHOTO
+            if (containsAny(combined, "radiograph", "x-ray", "x ray")) tags += ImageCategory.XRAY
+            if (containsAny(combined, "ultrasound", "sonograph")) tags += ImageCategory.ULTRASOUND
+            if (containsAny(combined, "pathology", "pathologic", "histopathology")) tags += ImageCategory.PATHOLOGY
+            if (Regex("""\bfig(?:ure)?\.?\s*\d+""").containsMatchIn(combined)) tags += ImageCategory.SCIENTIFIC
             return tags
         }
 

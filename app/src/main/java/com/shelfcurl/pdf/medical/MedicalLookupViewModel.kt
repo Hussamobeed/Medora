@@ -12,8 +12,10 @@ import com.shelfcurl.pdf.medical.model.ProviderStatus
 import com.shelfcurl.pdf.medical.model.ResearchSortOrder
 import com.shelfcurl.pdf.medical.network.MedicalHttpClient
 import com.shelfcurl.pdf.medical.search.DuplicateDetector
-import com.shelfcurl.pdf.medical.search.QueryNormalizer
 import kotlinx.coroutines.Job
+import com.shelfcurl.pdf.medical.model.ImageSearchMode
+import com.shelfcurl.pdf.medical.search.MedicalQueryIntelligenceEngine
+import com.shelfcurl.pdf.medical.search.RelevanceRanker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +35,10 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
 
     private var activeSearchJob: Job? = null
     private var categorySearchJob: Job? = null
+    private var sourceBook: String? = null
+    private var sourcePage: Int? = null
+    private var readingSpecialty: String? = null
+    private var imagePage = 0
     private var categoryImages = emptyList<MedicalImageItem>()
 
     fun lookup(
@@ -40,13 +46,22 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
         initialTab: MedicalLookupTab? = null,
         bookId: String? = null,
         pageIndex: Int? = null,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        mode: ImageSearchMode = if (initialTab == null) _uiState.value.mode else ImageSearchMode.SMART,
+        specialty: String? = if (initialTab == null) readingSpecialty else null
     ) {
         val settings = repository.getSettings()
-        val normalized = QueryNormalizer.normalize(rawQuery)
-        val tab = initialTab ?: settings.defaultTab
+        val interpretation = MedicalQueryIntelligenceEngine.interpret(rawQuery, mode, specialty)
+        val normalized = interpretation.term
+        val tab = initialTab ?: if (_uiState.value.isOpen) _uiState.value.activeTab else settings.defaultTab
         val offline = !MedicalHttpClient.isNetworkAvailable(getApplication())
 
+        if (!forceRefresh && activeSearchJob?.isActive == true && _uiState.value.rawQuery == rawQuery &&
+            _uiState.value.mode == mode && initialTab == null) return
+        sourceBook = bookId
+        sourcePage = pageIndex
+        readingSpecialty = specialty
+        imagePage = 0
         activeSearchJob?.cancel()
         categorySearchJob?.cancel()
         categoryImages = emptyList()
@@ -58,6 +73,8 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
                 selectedCategory = ImageCategory.ALL,
                 rawQuery = rawQuery,
                 normalizedQuery = normalized,
+                mode = mode,
+                interpretation = interpretation,
                 result = null,
                 isOffline = offline,
                 errorMessage = if (normalized.isBlank()) "Enter a medical term to search." else null
@@ -70,7 +87,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
             val saved = repository.isTermSaved(normalized)
             _uiState.update { it.copy(isTermSaved = saved) }
 
-            repository.lookupStream(rawQuery, bookId, pageIndex, forceRefresh).collect { result ->
+            repository.lookupStream(rawQuery, bookId, pageIndex, forceRefresh, mode, specialty).collect { result ->
                 _uiState.update {
                     it.copy(
                         isLoading = hasPendingProviders(result) || categorySearchJob?.isActive == true,
@@ -89,6 +106,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
 
     fun selectImageCategory(category: ImageCategory) {
         categorySearchJob?.cancel()
+        imagePage = 0
         val state = _uiState.value
         val term = state.normalizedQuery
         val existingCount = state.result?.images?.count { category in it.categories } ?: 0
@@ -99,7 +117,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
         if (!fetchCategory) return
 
         categorySearchJob = viewModelScope.launch {
-            val extra = repository.fetchCategoryImages(term, category)
+            val extra = repository.fetchCategoryImages(term, category, state.mode)
             categoryImages = DuplicateDetector.deduplicateImages(categoryImages + extra)
             _uiState.update { current ->
                 current.copy(
@@ -110,11 +128,32 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun changeImageSearchMode(mode: ImageSearchMode) {
+        val state = _uiState.value
+        lookup(state.rawQuery, MedicalLookupTab.IMAGES, sourceBook, sourcePage, mode = mode, specialty = readingSpecialty)
+    }
+
+    fun loadMoreImages() {
+        val state = _uiState.value
+        if (state.isLoading || state.normalizedQuery.isBlank()) return
+        val page = ++imagePage
+        categorySearchJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val extra = repository.fetchCategoryImages(state.normalizedQuery, state.selectedCategory, state.mode, page)
+            categoryImages = DuplicateDetector.deduplicateImages(categoryImages + extra)
+            _uiState.update { current ->
+                current.copy(isLoading = false, result = current.result?.let(::withCategoryImages),
+                    errorMessage = if (extra.isEmpty()) "No more images from the available providers." else null)
+            }
+        }
+    }
+
     private fun hasPendingProviders(result: MedicalLookupResult?): Boolean =
         result?.providerStatuses?.containsValue(ProviderStatus.LOADING) == true
 
     private fun withCategoryImages(result: MedicalLookupResult): MedicalLookupResult =
-        result.copy(images = DuplicateDetector.deduplicateImages(result.images + categoryImages))
+        result.copy(images = RelevanceRanker.rankImages(DuplicateDetector.deduplicateImages(result.images + categoryImages),
+            listOf(result.normalizedQuery), _uiState.value.mode, repository.getSettings(), _uiState.value.interpretation?.region))
 
     fun setResearchSortOrder(order: ResearchSortOrder) {
         _uiState.update { it.copy(researchSortOrder = order) }

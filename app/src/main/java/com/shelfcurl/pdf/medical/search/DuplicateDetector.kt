@@ -13,10 +13,10 @@ object DuplicateDetector {
         val result = mutableListOf<MedicalImageItem>()
 
         for (img in images) {
-            val canonicalUrl = img.fullUrl.substringBefore('?').lowercase()
+            val canonicalUrl = img.fullUrl.ifBlank { img.thumbnailUrl }.substringBefore('?')
             val normalizedName = img.title.lowercase().replace(Regex("[^a-z0-9]"), "")
             if (!seenUrls.add(canonicalUrl)) continue
-            if (normalizedName.length > 8 && !seenNames.add(normalizedName)) continue
+            if (normalizedName.length > 8 && !seenNames.add("${img.sourceUrl.substringBefore('#')}|$normalizedName")) continue
             result.add(img)
         }
         return result

@@ -8,6 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Request
 import org.w3c.dom.Document
 import org.xml.sax.InputSource
@@ -83,18 +89,12 @@ object MedicalHttpClient {
                     .get()
                     .build()
 
-                client.newCall(request).execute().use { response ->
-                    val code = response.code
-                    if (response.isSuccessful) {
-                        val body = response.body?.string().orEmpty()
-                        return@withContext HttpFetchResult.Success(body)
+                when (val result = fetch(client.newCall(request))) {
+                    is HttpFetchResult.Success -> return@withContext result
+                    is HttpFetchResult.HttpError -> {
+                        if (result.code !in 500..599 || attempt >= maxRetries) return@withContext result
                     }
-                    if (code == 429) {
-                        return@withContext HttpFetchResult.HttpError(429, "Rate limited")
-                    }
-                    if (code !in 500..599 || attempt >= maxRetries) {
-                        return@withContext HttpFetchResult.HttpError(code, response.message)
-                    }
+                    is HttpFetchResult.NetworkFailure -> return@withContext result
                 }
             } catch (e: IOException) {
                 val isTimeout = e is java.net.SocketTimeoutException
@@ -109,6 +109,27 @@ object MedicalHttpClient {
             backoffMs *= 2
         }
         HttpFetchResult.NetworkFailure("Request exhausted retries")
+    }
+
+    private suspend fun fetch(call: Call): HttpFetchResult = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val result = response.use {
+                        if (it.isSuccessful) HttpFetchResult.Success(it.body?.string().orEmpty())
+                        else HttpFetchResult.HttpError(it.code, it.message)
+                    }
+                    continuation.resume(result)
+                } catch (error: IOException) {
+                    continuation.resumeWithException(error)
+                }
+            }
+        })
     }
 
     /** Parses external XML strictly with DOCTYPE and XXE disabled. */

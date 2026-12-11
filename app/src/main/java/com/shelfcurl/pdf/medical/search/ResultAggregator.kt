@@ -1,6 +1,8 @@
 package com.shelfcurl.pdf.medical.search
 
 import com.shelfcurl.pdf.medical.model.AbbreviationCandidate
+import com.shelfcurl.pdf.medical.model.ImageSearchMode
+import com.shelfcurl.pdf.medical.model.MedicalLookupSettings
 import com.shelfcurl.pdf.medical.model.MedicalArticleItem
 import com.shelfcurl.pdf.medical.model.MedicalDefinition
 import com.shelfcurl.pdf.medical.model.MedicalImageItem
@@ -24,7 +26,10 @@ object ResultAggregator {
         abbreviations: List<AbbreviationCandidate>,
         snapshots: List<ProviderSnapshot>,
         statuses: Map<ProviderId, ProviderStatus>,
-        messages: Map<ProviderId, String>
+        messages: Map<ProviderId, String>,
+        mode: ImageSearchMode = ImageSearchMode.SMART,
+        settings: MedicalLookupSettings = MedicalLookupSettings(),
+        region: String? = null
     ): MedicalLookupResult {
         val defs = mutableListOf<MedicalDefinition>()
         val imgs = mutableListOf<MedicalImageItem>()
@@ -54,10 +59,10 @@ object ResultAggregator {
 
         val dedupedImages = RelevanceRanker.rankImages(
             DuplicateDetector.deduplicateImages(
-                imgs.filter { MedicalImagePolicy.accepts(it, normalizedQuery) }
+                imgs.filter { MedicalImagePolicy.accepts(it, normalizedQuery, mode = mode) }
                     .sortedBy { it.relatedAnatomy != null }
             ),
-            expandedQueries
+            expandedQueries, mode, settings, region
         )
         val dedupedArticles = RelevanceRanker.rankArticles(
             DuplicateDetector.deduplicateArticles(arts),

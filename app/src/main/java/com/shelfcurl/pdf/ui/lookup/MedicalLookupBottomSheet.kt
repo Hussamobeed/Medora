@@ -76,6 +76,8 @@ class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
                 )
             },
             onTabSelected = { viewModel.selectTab(it) },
+            onModeSelected = viewModel::changeImageSearchMode,
+            onLoadMore = viewModel::loadMoreImages,
             onCategorySelected = { viewModel.selectImageCategory(it) },
             onSortSelected = { viewModel.setResearchSortOrder(it) },
             onBookmarkTerm = {

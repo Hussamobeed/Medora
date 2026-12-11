@@ -1,6 +1,9 @@
 package com.shelfcurl.pdf.ui.viewer
 
 import android.content.ContentValues
+import android.content.ClipboardManager
+import android.content.ClipData
+import androidx.appcompat.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -87,6 +90,21 @@ class MedicalImageViewerActivity : AppCompatActivity() {
         binding.btnViewerRotate.setOnClickListener {
             activeViews[binding.vpMedicalImages.currentItem]?.rotate90()
         }
+        binding.tvViewerAttribution.setOnClickListener {
+            val item = images.getOrNull(binding.vpMedicalImages.currentItem) ?: return@setOnClickListener
+            val metadata = listOfNotNull(
+                item.relatedAnatomy?.let { "Related anatomy · $it" },
+                item.categories.filter { it != com.shelfcurl.pdf.medical.model.ImageCategory.ALL }
+                    .joinToString { it.label }.takeIf { it.isNotBlank() }?.let { "Metadata categories · $it" },
+                item.caption.takeIf { it.isNotBlank() }?.let { "Source description\n$it" },
+                "${item.sourceName} · ${item.author} · ${item.license}", item.sourceUrl
+            ).joinToString("\n\n")
+            AlertDialog.Builder(this).setTitle(item.title).setMessage(metadata)
+                .setPositiveButton("Copy source URL") { _, _ ->
+                    getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Image source", item.sourceUrl))
+                }.setNegativeButton("Close", null).show()
+        }
         binding.btnViewerShare.setOnClickListener {
             val item = images.getOrNull(binding.vpMedicalImages.currentItem) ?: return@setOnClickListener
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -117,7 +135,7 @@ class MedicalImageViewerActivity : AppCompatActivity() {
         binding.tvViewerCounter.text = "${position + 1} / ${images.size}"
         binding.tvViewerTitle.text = item.relatedAnatomy?.let { "Related anatomy · $it" } ?: item.title
         binding.tvViewerCaption.text = item.caption
-        binding.tvViewerAttribution.text = "${item.sourceName} • ${item.author} • ${item.license}"
+        binding.tvViewerAttribution.text = "${item.sourceName} • ${item.author} • ${item.license}  ·  Details"
 
         val settings = repository.getSettings()
         val deferHd = settings.wifiOnlyHiRes && !MedicalHttpClient.isWifiConnected(this) && position !in forceHdPositions
@@ -127,13 +145,12 @@ class MedicalImageViewerActivity : AppCompatActivity() {
     private fun saveCurrentImage() {
         val pos = binding.vpMedicalImages.currentItem
         val item = images.getOrNull(pos) ?: return
-        if (!item.canSaveLocally || !MedicalImagePolicy.isReusableLicense(item.license)) {
-            Toast.makeText(this, "Source license does not permit local saving", Toast.LENGTH_SHORT).show()
-            return
-        }
-
         lifecycleScope.launch {
             repository.saveImage(item, pendingTerm)
+            if (!item.canSaveLocally || !MedicalImagePolicy.isReusableLicense(item.license)) {
+                Toast.makeText(this@MedicalImageViewerActivity, "Saved source reference", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
             val drawable = withContext(Dispatchers.IO) {
                 val req = ImageRequest.Builder(this@MedicalImageViewerActivity)
                     .data(item.fullUrl)

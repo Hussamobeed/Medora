@@ -229,6 +229,12 @@ class PageCurlPdfView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun localSearchContext(): String {
+        if (!hasSelection()) return ""
+        return words.subList((selStartIdx - 24).coerceAtLeast(0), (selEndIdx + 25).coerceAtMost(words.size))
+            .joinToString(" ") { it.text }.take(1200)
+    }
+
     fun hasSelection(): Boolean = selStartIdx >= 0 && selEndIdx >= 0
 
     private fun canTurn(delta: Int): Boolean {

@@ -5,6 +5,7 @@ import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.model.ProviderId
 import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
 import java.net.URI
+import com.shelfcurl.pdf.medical.model.ImageSearchMode
 
 /** Shared checks for initial searches, category searches and cached results. */
 object MedicalImagePolicy {
@@ -16,6 +17,7 @@ object MedicalImagePolicy {
     private val regionFigures = mapOf(
         "cochleariform process" to ("Gray919.png" to "Middle ear and ossicles"),
         "prussak's space" to ("Gray919.png" to "Middle ear and ossicles"),
+        "epitympanum" to ("Gray919.png" to "Middle ear and ossicles"),
         "ostiomeatal complex" to ("Gray153.png" to "Lateral wall of the nasal cavity")
     )
 
@@ -35,10 +37,15 @@ object MedicalImagePolicy {
     }
 
     fun searchQueries(request: MedicalSearchRequest): List<String> {
+        if (request.mode == ImageSearchMode.EXACT) return listOf(request.normalizedQuery)
         val terms = subjectTerms(request.normalizedQuery)
         return terms.take(2).flatMap { term ->
-            val targeted = if (request.categoryFilter == ImageCategory.ALL) "$term human anatomy"
-                else HumanMedicalFilter.buildCategoryQuery(term, request.categoryFilter)
+            val region = request.interpretation?.region?.takeUnless { term.contains(it, true) }
+            val targeted = when {
+                request.categoryFilter != ImageCategory.ALL -> HumanMedicalFilter.buildCategoryQuery(term, request.categoryFilter)
+                request.mode == ImageSearchMode.CLINICAL -> listOfNotNull(term, region, "clinical image").joinToString(" ")
+                else -> listOfNotNull(term, region, "labeled human anatomy").joinToString(" ")
+            }
             listOf(targeted, term)
         }.distinct()
     }
@@ -61,12 +68,13 @@ object MedicalImagePolicy {
     fun isReusableLicense(license: String): Boolean = licenses.matches(words(license))
 
     fun accepts(item: MedicalImageItem, request: MedicalSearchRequest): Boolean =
-        accepts(item, request.normalizedQuery, request.categoryFilter)
+        accepts(item, request.normalizedQuery, request.categoryFilter, request.mode)
 
     fun accepts(
         item: MedicalImageItem,
         query: String,
-        category: ImageCategory = ImageCategory.ALL
+        category: ImageCategory = ImageCategory.ALL,
+        mode: ImageSearchMode = ImageSearchMode.SMART
     ): Boolean {
         if (!isSourcePage(item) || item.sourceUrl == item.fullUrl || item.sourceUrl == item.thumbnailUrl ||
             (!isHttpsUrl(item.fullUrl) && !isHttpsUrl(item.thumbnailUrl)) ||
@@ -83,12 +91,21 @@ object MedicalImagePolicy {
         if (!HumanMedicalFilter.hasHumanMedicalSignal(evidence) && item.categories.none { it != ImageCategory.ALL }) return false
         val related = item.relatedAnatomy
         if (related != null) {
+            if (mode == ImageSearchMode.EXACT || mode == ImageSearchMode.CLINICAL) return false
             val (file, region) = relatedFigure(query) ?: return false
             return required in setOf(ImageCategory.ALL, ImageCategory.ANATOMY) &&
                 item.provider == ProviderId.WIKIMEDIA_COMMONS && related == region &&
                 URI(item.sourceUrl).path == "/wiki/File:$file"
         }
-        return subjectTerms(query).any { " $figureText ".contains(" $it ") }
+        if (item.width in 1..95 || item.height in 1..95) return false
+        if (mode == ImageSearchMode.EXACT) return " $figureText ".contains(" ${words(query)} ")
+        val figureWords = figureText.split(' ').toSet()
+        if ("normal" in words(query).split(' ') && "normal" !in figureWords) return false
+        return subjectTerms(query).any { subject ->
+            val significant = subject.split(' ').filter { it !in setOf("of", "the", "and", "normal") }
+            " $figureText ".contains(" $subject ") ||
+                (significant.size >= 2 && figureWords.containsAll(significant))
+        }
     }
 
     private fun isSourcePage(item: MedicalImageItem): Boolean {

@@ -8,7 +8,10 @@ enum class MedicalLookupTab(val title: String) {
     RELATED("Related")
 }
 
+enum class ImageSearchMode(val label: String) { SMART("Smart"), EXACT("Exact"), CLINICAL("Clinical") }
+
 enum class ProviderId(val displayName: String) {
+    SERPER("Serper Images"),
     WIKIPEDIA("Wikipedia"),
     OPEN_I_NLM("NIH Open-i"),
     WIKIMEDIA_COMMONS("Wikimedia Commons"),
@@ -37,7 +40,10 @@ enum class ImageCategory(val label: String) {
     MRI("MRI"),
     HISTOLOGY("Histology"),
     ENDOSCOPY("Endoscopy"),
-    SURGICAL("Surgical")
+    SURGICAL("Surgical"),
+    EDUCATIONAL("Educational"), LABELED("Labeled anatomy"), DIAGRAM("Diagram"),
+    CLINICAL_PHOTO("Clinical photo"), XRAY("X-ray"), ULTRASOUND("Ultrasound"),
+    PATHOLOGY("Pathology"), SCIENTIFIC("Scientific figure")
 }
 
 enum class ResearchSortOrder {
@@ -73,7 +79,9 @@ data class MedicalImageItem(
     val categories: Set<ImageCategory> = setOf(ImageCategory.ALL),
     val canSaveLocally: Boolean = true,
     val relevanceMetadata: String? = null,
-    val relatedAnatomy: String? = null
+    val relatedAnatomy: String? = null,
+    val medicalRelevance: Double = 0.0,
+    val educationalValue: Double = 0.0
 )
 
 data class MedicalArticleItem(
@@ -147,9 +155,14 @@ data class MedicalLookupSettings(
     var wifiOnlyHiRes: Boolean = false,
     var maxResultsPerProvider: Int = 10,
     var cacheLimitMb: Int = 50,
-    var showSourceAttribution: Boolean = true
+    var showSourceAttribution: Boolean = true,
+    var serperProxy: String? = null,
+    var imageCacheHours: Int = 168,
+    var imageWeights: ImageRankingWeights? = null,
+    var sourceCredibility: Map<String, Double>? = null
 ) {
     fun isProviderEnabled(id: ProviderId): Boolean = when (id) {
+        ProviderId.SERPER -> !serperProxy.isNullOrBlank()
         ProviderId.WIKIPEDIA -> enableWikipedia
         ProviderId.OPEN_I_NLM -> enableOpenI
         ProviderId.WIKIMEDIA_COMMONS -> enableWikimediaCommons
@@ -159,6 +172,9 @@ data class MedicalLookupSettings(
         ProviderId.OLS_ONTOLOGY -> enableOntologies
     }
 }
+
+data class ImageRankingWeights(val relevance: Double = .35, val education: Double = .25, val source: Double = .15,
+    val context: Double = .15, val quality: Double = .10)
 
 data class MedicalLookupUiState(
     val isOpen: Boolean = false,
@@ -171,5 +187,7 @@ data class MedicalLookupUiState(
     val result: MedicalLookupResult? = null,
     val isTermSaved: Boolean = false,
     val errorMessage: String? = null,
-    val isOffline: Boolean = false
+    val isOffline: Boolean = false,
+    val mode: ImageSearchMode = ImageSearchMode.SMART,
+    val interpretation: com.shelfcurl.pdf.medical.search.MedicalInterpretation? = null
 )

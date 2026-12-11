@@ -1,0 +1,16 @@
+name = "medora-image-proxy"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[observability]
+enabled = false
+
+[[ratelimits]]
+name = "PER_CLIENT"
+namespace_id = "7801"
+simple = { limit = 8, period = 60 }
+
+[[ratelimits]]
+name = "UPSTREAM_LIMIT"
+namespace_id = "7802"
+simple = { limit = 120, period = 60 }

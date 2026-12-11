@@ -2,6 +2,9 @@ package com.shelfcurl.pdf.ui
 
 import android.os.Bundle
 import android.widget.Toast
+import android.widget.EditText
+import android.text.InputType
+import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -62,6 +65,7 @@ class MedoraSettingsActivity : AppCompatActivity() {
         binding.switchHighQualityImages.isChecked = ms.highQualityImages
         binding.switchWifiOnlyHd.isChecked = ms.wifiOnlyHiRes
         binding.rowResultCount.text = "Results per Provider: ${ms.maxResultsPerProvider}"
+        binding.rowSerperProxy.text = if (ms.serperProxy.isNullOrBlank()) "Serper proxy · Off" else "Serper proxy · Configured"
         binding.rowCacheLimit.text = "Offline Cache Limit: ${ms.cacheLimitMb} MB"
 
         binding.switchWikipedia.isChecked = ms.enableWikipedia
@@ -76,6 +80,32 @@ class MedoraSettingsActivity : AppCompatActivity() {
     }
 
     private fun bindListeners() {
+        binding.rowSerperProxy.setOnClickListener {
+            val input = EditText(this).apply {
+                hint = "https://your-proxy.example/images"
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                setText(lookupRepo.getSettings().serperProxy.orEmpty())
+            }
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Serper image proxy")
+                .setMessage("Enter your deployed proxy URL. Leave blank to use the public providers.")
+                .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val endpoint = input.text.toString().trim()
+                    if (endpoint.isNotBlank() && !MedicalImagePolicy.isHttpsUrl(endpoint)) {
+                        input.error = "Enter a valid HTTPS URL"
+                    } else {
+                        updateMedicalSettings { it.serperProxy = endpoint.ifBlank { null } }
+                        bindValues()
+                        dialog.dismiss()
+                    }
+                }
+            }
+            dialog.show()
+        }
+
         binding.rowAppTheme.setOnClickListener {
             val labels = arrayOf("System Default", "Light Mode", "Dark Mode")
             val codes = arrayOf("system", "light", "dark")

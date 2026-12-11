@@ -262,6 +262,20 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/btnImageMode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Smart" />
+
+            <TextView
+                android:id="@+id/tvImageInterpretation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/medora_text_primary"
+                android:visibility="gone" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvLookupImages"
                 android:layout_width="match_parent"
@@ -269,6 +283,13 @@
                 android:layout_weight="1"
                 android:clipToPadding="false"
                 android:padding="6dp" />
+
+            <Button
+                android:id="@+id/btnMoreImages"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Load more images"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tvImagesEmpty"

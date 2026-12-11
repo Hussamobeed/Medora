@@ -14,7 +14,7 @@ object HumanMedicalFilter {
     )
 
     private val HUMAN_MEDICAL_SIGNAL_REGEX = Regex(
-        """\b(?:human|homo sapiens|anatomy|anatomical|medical|medicine|clinical|surgery|surgical|pathology|pathological|histology|histological|radiology|radiograph|ct|mri|endoscop\w*|otoscop\w*|cadaver\w*|dissection|prosection|gray'?s|sobotta|netter|ent|otology|rhinology|laryngology|neuro\w*|cardiac|vascular|renal|hepatic|pulmonary|nerve|artery|vein|eardrum|pharyngotympanic|ostiomeatal|osteomeatal|turbinate|glottis|tonsil|tonsils|organ|tissue|bone|skull|cranium|temporal|tympanic|tympani|epitympanum|cochleariform(?:is)?|cochlea\w*|ossicle|incus|malleus|stapes|ear|nose|nasal|sinus|larynx|pharynx|trachea|brain|heart|lung|liver|kidney|plexus|valve|recess|membrane|cartilage|mucosa|epithelium|specimen|biopsy|intraoperative|operative|patient)\b""",
+        """\b(?:human|homo sapiens|anatomy|anatomical|medical|medicine|clinical|surgery|surgical|pathology|pathological|histology|histological|radiology|radiograph|ct|mri|endoscop\w*|otoscop\w*|auditory|exostos\w*|cadaver\w*|dissection|prosection|gray'?s|sobotta|netter|ent|otology|rhinology|laryngology|neuro\w*|cardiac|vascular|renal|hepatic|pulmonary|nerve|artery|vein|eardrum|pharyngotympanic|ostiomeatal|osteomeatal|turbinate|glottis|tonsil|tonsils|organ|tissue|bone|skull|cranium|temporal|tympanic|tympani|epitympanum|cochleariform(?:is)?|cochlea\w*|ossicle|incus|malleus|stapes|ear|nose|nasal|sinus|larynx|pharynx|trachea|brain|heart|lung|liver|kidney|plexus|valve|recess|membrane|cartilage|mucosa|epithelium|specimen|biopsy|intraoperative|operative|patient)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -40,6 +40,7 @@ object HumanMedicalFilter {
             ImageCategory.HISTOLOGY -> "$clean histology"
             ImageCategory.ENDOSCOPY -> "$clean endoscopy"
             ImageCategory.SURGICAL -> "$clean surgery"
+            else -> "$clean ${category.label}"
         }
     }
 }
