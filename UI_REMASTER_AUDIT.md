@@ -26,3 +26,7 @@ Baseline: v1.13.0 (cb04408). The review covered the Android entry points and lay
 ## Static design checks
 
 Parsed 29 Android resource XML files. Sampled composited glass panel and hero gradient endpoints against the corresponding light and dark canvas colors. The weakest title, supporting text, or action color combination measured 4.52:1. This is a palette check and does not cover every control state or the underlying PDF content.
+
+## Compatibility follow-up
+
+The v1.15.0 follow-up uses API 24-compatible padding styles, passes concrete content comparisons to the list differ, and explicitly declares Android's existing content and file schemes for PDF opening. The Android unit suite, debug lint and signed release assembly passed locally. The proxy test passed separately.

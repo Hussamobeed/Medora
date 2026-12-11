@@ -96,9 +96,9 @@ class MedicalLookupPanelController private constructor(
             }
         )
 
-        private fun <T : Any> itemDiff(id: (T) -> String) = object : DiffUtil.ItemCallback<T>() {
+        private fun <T : Any> itemDiff(id: (T) -> String, sameContent: (T, T) -> Boolean) = object : DiffUtil.ItemCallback<T>() {
             override fun areItemsTheSame(oldItem: T, newItem: T): Boolean = id(oldItem) == id(newItem)
-            override fun areContentsTheSame(oldItem: T, newItem: T): Boolean = oldItem == newItem
+            override fun areContentsTheSame(oldItem: T, newItem: T): Boolean = sameContent(oldItem, newItem)
         }
     }
 
@@ -552,7 +552,7 @@ class MedicalLookupPanelController private constructor(
         private val allowOriginal: () -> Boolean,
         private val onClick: (List<MedicalImageItem>, Int) -> Unit,
         private val onSave: (View, MedicalImageItem) -> Unit
-    ) : ListAdapter<MedicalImageItem, MedicalImageAdapter.ImageVH>(itemDiff { it.id }) {
+    ) : ListAdapter<MedicalImageItem, MedicalImageAdapter.ImageVH>(itemDiff(MedicalImageItem::id) { first, second -> first == second }) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ImageVH {
             val v = LayoutInflater.from(parent.context).inflate(R.layout.item_medical_image, parent, false)
@@ -594,7 +594,7 @@ class MedicalLookupPanelController private constructor(
     private class MedicalArticleAdapter(
         private val onSave: (MedicalArticleItem) -> Unit,
         private val onOpen: (MedicalArticleItem) -> Unit
-    ) : ListAdapter<MedicalArticleItem, MedicalArticleAdapter.ArticleVH>(itemDiff { it.id }) {
+    ) : ListAdapter<MedicalArticleItem, MedicalArticleAdapter.ArticleVH>(itemDiff(MedicalArticleItem::id) { first, second -> first == second }) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ArticleVH {
             val v = LayoutInflater.from(parent.context).inflate(R.layout.item_medical_article, parent, false)

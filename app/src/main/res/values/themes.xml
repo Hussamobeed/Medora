@@ -55,7 +55,8 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minWidth">48dp</item>
         <item name="android:minHeight">48dp</item>
-        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
         <item name="android:gravity">center</item>
         <item name="android:background">?attr/selectableItemBackground</item>
         <item name="android:textColor">@color/medora_teal_dark</item>
@@ -67,8 +68,10 @@
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:minHeight">54dp</item>
-        <item name="android:paddingHorizontal">4dp</item>
-        <item name="android:paddingVertical">6dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
         <item name="android:drawablePadding">3dp</item>
         <item name="android:textSize">12sp</item>
     </style>
