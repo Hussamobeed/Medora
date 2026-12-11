@@ -677,12 +677,15 @@ class PageCurlPdfView @JvmOverloads constructor(
     private fun findNearestWord(x: Float, y: Float, maxDist: Float = 180f): PdfWord? {
         var best: PdfWord? = null
         var bestDist = maxDist
-        for (w in words) {
-            val r = denormalize(w.rect)
-            val d = hypot(x - x.coerceIn(r.left, r.right), y - y.coerceIn(r.top, r.bottom))
-            if (d < bestDist) {
-                bestDist = d
-                best = w
+        var bestCenterDist = Float.POSITIVE_INFINITY
+        for (word in words) {
+            val rect = denormalize(word.rect)
+            val edgeDist = hypot(x - x.coerceIn(rect.left, rect.right), y - y.coerceIn(rect.top, rect.bottom))
+            val centerDist = hypot(x - rect.centerX(), y - rect.centerY())
+            if (edgeDist < bestDist || (best != null && edgeDist == bestDist && centerDist < bestCenterDist)) {
+                bestDist = edgeDist
+                bestCenterDist = centerDist
+                best = word
             }
         }
         return best
@@ -706,7 +709,7 @@ class PageCurlPdfView @JvmOverloads constructor(
         val hi = max(selStartIdx, selEndIdx).coerceIn(0, words.lastIndex)
         val slice = words.subList(lo, hi + 1)
         val text = slice.joinToString(" ") { it.text }
-        val rects = mergeLineRects(slice.map { it.rect })
+        val rects = slice.map { it.rect }
         currentBitmap?.let(::computePageRect)
         val union = RectF()
         rects.forEachIndexed { idx, nr ->
@@ -714,28 +717,5 @@ class PageCurlPdfView @JvmOverloads constructor(
             if (idx == 0) union.set(dr) else union.union(dr)
         }
         listener?.onSelectionChanged(text, rects, union)
-    }
-
-    private fun mergeLineRects(raw: List<NormalizedRect>): List<NormalizedRect> {
-        if (raw.isEmpty()) return emptyList()
-        val merged = mutableListOf<NormalizedRect>()
-        var current = raw[0]
-        for (i in 1 until raw.size) {
-            val next = raw[i]
-            val sameLine = canJoinHighlightRects(current, next)
-            if (sameLine) {
-                current = NormalizedRect(
-                    left = min(current.left, next.left),
-                    top = min(current.top, next.top),
-                    right = max(current.right, next.right),
-                    bottom = max(current.bottom, next.bottom)
-                )
-            } else {
-                merged.add(current)
-                current = next
-            }
-        }
-        merged.add(current)
-        return merged
     }
 }

@@ -8,12 +8,12 @@ import android.util.LruCache
 import com.shelfcurl.pdf.model.NormalizedRect
 import com.shelfcurl.pdf.model.PdfWord
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import java.io.File
 import java.io.StringWriter
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Thread-safe PDF page renderer (via Android PdfRenderer) and word-coordinate
@@ -55,7 +55,7 @@ class PdfPageEngine(private val pdfFile: File) : AutoCloseable {
             renderer.openPage(pageIndex).use { page ->
                 val aspect = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
                 val w = targetWidth.coerceIn(400, 2400)
-                val h = (w * aspect).toInt().coerceAtLeast(400)
+                val h = (w * aspect).roundToInt().coerceAtLeast(1)
                 val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 bmp.eraseColor(Color.WHITE)
                 page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -74,58 +74,44 @@ class PdfPageEngine(private val pdfFile: File) : AutoCloseable {
             val doc = pdDocument ?: PDDocument.load(pdfFile).also { pdDocument = it }
             val pdPage = doc.getPage(pageIndex)
             val box = pdPage.cropBox ?: pdPage.mediaBox
-            val rotated = pdPage.rotation % 180 != 0
-            val pageW = (if (rotated) box.height else box.width).coerceAtLeast(1f)
-            val pageH = (if (rotated) box.width else box.height).coerceAtLeast(1f)
-
+            val geometry = PdfTextGeometry(box.width.coerceAtLeast(1f), box.height.coerceAtLeast(1f), pdPage.rotation)
+            val fontMetrics = mutableMapOf<PDFont, Pair<Float, Float>>()
             val extracted = mutableListOf<PdfWord>()
             val stripper = object : PDFTextStripper() {
                 override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
                     if (textPositions.isNullOrEmpty()) return
-                    val wordBuf = StringBuilder()
-                    var minX = Float.MAX_VALUE
-                    var minY = Float.MAX_VALUE
-                    var maxX = -Float.MAX_VALUE
-                    var maxY = -Float.MAX_VALUE
+                    val word = StringBuilder()
+                    var bounds: NormalizedRect? = null
 
                     fun flushWord() {
-                        if (wordBuf.isNotEmpty() && minX < maxX && minY < maxY) {
-                            extracted.add(
-                                PdfWord(
-                                    index = extracted.size,
-                                    text = wordBuf.toString(),
-                                    rect = NormalizedRect(
-                                        left = (minX / pageW).coerceIn(0f, 1f),
-                                        top = (minY / pageH).coerceIn(0f, 1f),
-                                        right = (maxX / pageW).coerceIn(0f, 1f),
-                                        bottom = (maxY / pageH).coerceIn(0f, 1f)
-                                    )
-                                )
-                            )
+                        val rect = bounds
+                        if (word.isNotEmpty() && rect != null) {
+                            extracted.add(PdfWord(extracted.size, word.toString(), rect))
                         }
-                        wordBuf.clear()
-                        minX = Float.MAX_VALUE
-                        minY = Float.MAX_VALUE
-                        maxX = -Float.MAX_VALUE
-                        maxY = -Float.MAX_VALUE
+                        word.clear()
+                        bounds = null
                     }
 
-                    for (tp in textPositions) {
-                        val ch = tp.unicode
-                        if (ch.isNullOrBlank()) {
+                    for (position in textPositions) {
+                        val glyph = position.unicode
+                        if (glyph.isNullOrBlank()) {
                             flushWord()
-                        } else {
-                            wordBuf.append(ch)
-                            val x1 = tp.x
-                            val x2 = x1 + tp.width
-                            val h = tp.heightDir.coerceAtLeast(6f)
-                            val y1 = tp.y - h * 0.95f
-                            val y2 = tp.y + h * 0.25f
-                            minX = min(minX, x1)
-                            minY = min(minY, y1)
-                            maxX = max(maxX, x2)
-                            maxY = max(maxY, y2)
+                            continue
                         }
+                        val (ascent, descent) = fontMetrics.getOrPut(position.font) {
+                            val descriptor = position.font.fontDescriptor
+                            val top = (descriptor?.ascent ?: 0f) / 1000f
+                            val bottom = (descriptor?.descent ?: 0f) / 1000f
+                            (top.takeIf { it in 0.4f..1.25f } ?: 0.8f) to
+                                (bottom.takeIf { it in -0.55f..-0.05f } ?: -0.22f)
+                        }
+                        val matrix = position.textMatrix
+                        val rect = geometry.glyph(
+                            matrix.translateX, matrix.translateY, position.endX, position.endY,
+                            matrix.shearX, matrix.scaleY, ascent, descent
+                        )
+                        if (rect != null) bounds = bounds?.union(rect) ?: rect
+                        word.append(glyph)
                     }
                     flushWord()
                 }
