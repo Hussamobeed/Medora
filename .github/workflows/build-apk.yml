@@ -66,9 +66,6 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Test the image proxy
-        run: node --test image-proxy/worker.test.mjs
-
       - name: Run Unit Tests
         shell: bash
         run: |

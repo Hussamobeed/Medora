@@ -15,6 +15,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.w3c.dom.Document
 import org.xml.sax.InputSource
 import java.io.IOException
@@ -109,6 +111,24 @@ object MedicalHttpClient {
             backoffMs *= 2
         }
         HttpFetchResult.NetworkFailure("Request exhausted retries")
+    }
+
+    suspend fun postGateway(url: String, token: String, json: String): HttpFetchResult {
+        val client = sharedClient.newBuilder()
+            .followRedirects(false)
+            .readTimeout(40, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder().url(url)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .post(json.toRequestBody("application/json".toMediaType()))
+            .build()
+        return try {
+            fetch(client.newCall(request))
+        } catch (e: IOException) {
+            HttpFetchResult.NetworkFailure("Unable to reach Medora AI", e is java.net.SocketTimeoutException)
+        }
     }
 
     private suspend fun fetch(call: Call): HttpFetchResult = suspendCancellableCoroutine { continuation ->

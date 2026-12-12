@@ -28,7 +28,7 @@ fun ImageView.loadMedicalImage(
         }
         load(url) {
             crossfade(true)
-            if (item.provider == ProviderId.SERPER) diskCachePolicy(CachePolicy.DISABLED)
+            if (item.provider == ProviderId.MEDORA_AI) diskCachePolicy(CachePolicy.DISABLED)
             listener(onError = { _, _ -> attempt(index + 1) })
         }
     }

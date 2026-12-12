@@ -181,12 +181,12 @@
                     android:textSize="14sp" />
 
                 <TextView
-                    android:id="@+id/rowSerperProxy"
+                    android:id="@+id/rowMedoraAi"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:padding="12dp"
-                    android:text="Serper image proxy"
+                    android:text="Medora AI gateway"
                     android:textColor="@color/medora_text_primary" />
 
                 <TextView

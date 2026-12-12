@@ -48,7 +48,8 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
         pageIndex: Int? = null,
         forceRefresh: Boolean = false,
         mode: ImageSearchMode = if (initialTab == null) _uiState.value.mode else ImageSearchMode.SMART,
-        specialty: String? = if (initialTab == null) readingSpecialty else null
+        specialty: String? = if (initialTab == null) readingSpecialty else null,
+        pdfContext: String? = null
     ) {
         val settings = repository.getSettings()
         val interpretation = MedicalQueryIntelligenceEngine.interpret(rawQuery, mode, specialty)
@@ -87,7 +88,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
             val saved = repository.isTermSaved(normalized)
             _uiState.update { it.copy(isTermSaved = saved) }
 
-            repository.lookupStream(rawQuery, bookId, pageIndex, forceRefresh, mode, specialty).collect { result ->
+            repository.lookupStream(rawQuery, bookId, pageIndex, forceRefresh, mode, specialty, pdfContext).collect { result ->
                 _uiState.update {
                     it.copy(
                         isLoading = hasPendingProviders(result) || categorySearchJob?.isActive == true,

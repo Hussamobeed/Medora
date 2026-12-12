@@ -19,7 +19,7 @@ object RelevanceRanker {
     ): List<MedicalDefinition> {
         val terms = expandedQueries.map { it.lowercase() }
         return defs.sortedByDescending { def ->
-            var score = 0.0
+            var score = if (def.generated) 200.0 else 0.0
             val titleLower = def.title.lowercase()
             if (terms.any { it == titleLower }) score += 100.0
             else if (terms.any { titleLower.contains(it) }) score += 50.0

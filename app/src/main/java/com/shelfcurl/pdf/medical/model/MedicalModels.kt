@@ -11,7 +11,7 @@ enum class MedicalLookupTab(val title: String) {
 enum class ImageSearchMode(val label: String) { SMART("Smart"), EXACT("Exact"), CLINICAL("Clinical") }
 
 enum class ProviderId(val displayName: String) {
-    SERPER("Serper Images"),
+    MEDORA_AI("Medora AI"),
     WIKIPEDIA("Wikipedia"),
     OPEN_I_NLM("NIH Open-i"),
     WIKIMEDIA_COMMONS("Wikimedia Commons"),
@@ -60,8 +60,12 @@ data class MedicalDefinition(
     val thumbnailUrl: String? = null,
     val sourceName: String,
     val sourceUrl: String,
-    val isDisambiguation: Boolean = false
+    val isDisambiguation: Boolean = false,
+    val generated: Boolean = false,
+    val referenceLinks: List<ReferenceLink>? = null
 )
+
+data class ReferenceLink(val title: String, val url: String)
 
 data class MedicalImageItem(
     val id: String,
@@ -155,13 +159,14 @@ data class MedicalLookupSettings(
     var wifiOnlyHiRes: Boolean = false,
     var maxResultsPerProvider: Int = 10,
     var cacheLimitMb: Int = 50,
-    var serperProxy: String? = null,
+    var aiEndpoint: String? = null,
+    var aiIncludePdfContext: Boolean = false,
     var imageCacheHours: Int = 168,
     var imageWeights: ImageRankingWeights? = null,
     var sourceCredibility: Map<String, Double>? = null
 ) {
     fun isProviderEnabled(id: ProviderId): Boolean = when (id) {
-        ProviderId.SERPER -> !serperProxy.isNullOrBlank()
+        ProviderId.MEDORA_AI -> !aiEndpoint.isNullOrBlank()
         ProviderId.WIKIPEDIA -> enableWikipedia
         ProviderId.OPEN_I_NLM -> enableOpenI
         ProviderId.WIKIMEDIA_COMMONS -> enableWikimediaCommons

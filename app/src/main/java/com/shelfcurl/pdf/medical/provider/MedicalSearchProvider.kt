@@ -14,7 +14,8 @@ data class MedicalSearchRequest(
     val pageOffset: Int = 0,
     val categoryFilter: ImageCategory = ImageCategory.ALL,
     val mode: ImageSearchMode = ImageSearchMode.SMART,
-    val interpretation: MedicalInterpretation? = null
+    val interpretation: MedicalInterpretation? = null,
+    val pdfContext: String? = null
 )
 
 /** Common contract for all independent online medical knowledge providers. */

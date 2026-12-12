@@ -380,13 +380,15 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         lastLookupText = selectedText
         lastLookupRects = selectedRects
         lastLookupPage = renderedPage
-        val context = binding.pdfView.localSearchContext() + " " + book?.title.orEmpty()
+        val excerpt = binding.pdfView.localSearchContext()
+        val context = excerpt + " " + book?.title.orEmpty()
         val specialty = com.shelfcurl.pdf.medical.search.MedicalQueryIntelligenceEngine.detectSpecialty(context)
         binding.pdfView.clearSelection()
         lookupViewModel.lookup(
             rawQuery = rawTerm,
             initialTab = tab,
             specialty = specialty,
+            pdfContext = excerpt.takeIf { rawTerm.isNotBlank() && rawTerm == lastLookupText },
             bookId = book?.id,
             pageIndex = currentPage
         )

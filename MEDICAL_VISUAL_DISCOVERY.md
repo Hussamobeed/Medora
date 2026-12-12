@@ -15,20 +15,19 @@ The existing intelligence is deterministic normalization, a small synonym and ab
 
 ## Architecture and operation
 
-PDF selection → local specialty hint → concept interpretation and mode → staged image queries → metadata and source checks → category classification, deduplication and weighted ranking → in-reader gallery. The phone and tablet use the same panel and retain the existing PDF view. Only the selected, normalized concept and short search qualifiers travel to providers. Nearby words and the book title stay on device. Search runs on submit rather than on keystrokes, superseded calls are canceled, and identical in-flight submissions are suppressed. Cache entries include the mode, interpreted term and settings. The default image cache lifetime is seven days. The gallery pages on request.
+PDF selection → local specialty hint and optional gateway-only excerpt → concept interpretation and mode → staged image queries → metadata and source checks → category classification, deduplication and weighted ranking → in-reader gallery. The phone and tablet use the same panel and retain the existing PDF view. Only the selected, normalized concept and short search qualifiers travel to providers. Nearby words and the book title stay on device. Search runs on submit rather than on keystrokes, superseded calls are canceled, and identical in-flight submissions are suppressed. Cache entries include the mode, interpreted term and settings. The default image cache lifetime is seven days. The gallery pages on request.
 
-A configured Serper proxy receives one query per initial search. Commons, Openverse and Open-i are queried when the primary fails or returns fewer than four accepted results. Europe PMC, PubMed, Wikipedia and ontology services retain their knowledge and literature roles. The shared request/snapshot contract supports another adapter or a SerpApi-to-proxy response mapper without a gallery change. This release does not integrate SerpApi live.
+Medora AI uses the configured Worker at /v1/chat/completions. The app consumes the generated explanation, provider and model identifiers, source links and eligible images. Public providers remain available independently for images, definitions and scientific literature. Category searches and pagination use the public providers because the Worker does not expose pagination in this response.
 
 Image metadata is scored with 35% relevance, 25% educational evidence, 15% source credibility, 15% local anatomical context and 10% dimensions. The app settings model accepts optional imageWeights, sourceCredibility (hostname → score) and imageCacheHours overrides. Clinical mode uses the educational weight to prioritize documented clinical modalities. Related regional plates rank below direct matches. Categories and scores describe metadata evidence. They do not certify the figure contents. No generated descriptions or clinical conclusions are used.
 
-## Serper setup and cost
+## Medora AI setup
 
-1. In a Cloudflare account, enter the image-proxy directory. Review the two rate limits and provide unique namespace IDs for your account.
-2. Run npx wrangler secret put SERPER_API_KEY and enter the key at the prompt. Then run npx wrangler deploy. Avoid putting the key in the URL, source tree, or Android build configuration.
-3. In Medora Settings open **Serper proxy** and save the deployed HTTPS URL ending in /images. A blank URL uses public sources. Search for a term and inspect the provider status. A 429 triggers the normal fallback.
-4. For a public deployment, add account-enforced spend limits or authentication at the edge before distribution. The example has approximate per-client and per-location limits. It is not a global monthly cap. Watch the provider dashboard and Worker metrics.
+Open Settings → Medora AI. Enter your deployed HTTPS Worker URL (the base address or the full /v1/chat/completions endpoint) and your gateway key. Android Keystore protects the saved key, and changing the host requires entering its key. An empty URL disables the integration.
 
-Serper's published starter pack is USD 50 for 50,000 credits, or USD 1 per 1,000 queries before tax, with a six-month credit expiry. At that rate, 10,000 successful upstream calls consume about USD 10 worth of credits, excluding unused pack credits and infrastructure. A refresh or additional page can consume another call. A fresh cache hit or unconfigured proxy makes no paid call. Source: https://serper.dev/
+In the PDF reader, select a term and tap Lookup. The Overview labels the generated explanation, and the Images tab shows gateway results alongside public results. Optionally enable **Include a short PDF excerpt** in settings. The app sends an excerpt of up to 600 characters to the Worker as a separate message, then sends the term as the final message. The supplied Worker forwards the final message to search engines and can store the lookup in its database even without an explicit session. Use excerpt sharing only with documents you can share.
+
+The standalone Serper proxy is retired. Upstream routing, credentials, limits and charges belong to the deployed Medora AI Worker. Medora's Android app does not deploy or modify it.
 
 ## Verification and benchmark
 
@@ -39,6 +38,6 @@ Serper's published starter pack is USD 50 for 50,000 credits, or USD 1 per 1,000
 
 ## Remaining acceptance work
 
-Have a clinician or anatomist independently grade image relevance, region and annotation quality on a held-out top-five benchmark, then compare against the previous APK. Verify broken-link counts on that controlled set, deploy the proxy and repeat live Serper and fallback exercises. Check PDF position, zoom restoration, loading behavior, gallery navigation, and sharing on Android hardware. Current third-party images are accepted using metadata only. Image OCR, visual similarity matching, model-based image verification and account-level quota reporting are outside the verified feature set. Some terminology, languages, and rare concepts remain sparse. A related plate is a regional aid, with its source caption preserved for inspection.
+Have a clinician or anatomist independently grade image relevance, region and annotation quality on a held-out top-five benchmark, then compare against the previous APK. Verify broken-link counts on that controlled set, configure the Medora AI Worker and repeat live gateway and fallback exercises. Check PDF position, zoom restoration, loading behavior, gallery navigation, and sharing on Android hardware. Current third-party images are accepted using metadata only. Image OCR, visual similarity matching, model-based image verification and account-level quota reporting are outside the verified feature set. Some terminology, languages, and rare concepts remain sparse. A related plate is a regional aid, with its source caption preserved for inspection.
 
 All seven sampled Wikimedia publisher pages returned HTTP 200, including five Concha bullosa results, one exostosis image and the middle-ear plate. This link spot-check covers seven pages only.

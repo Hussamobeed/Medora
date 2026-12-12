@@ -3,7 +3,7 @@ package com.shelfcurl.pdf.medical
 import com.shelfcurl.pdf.medical.model.ImageSearchMode
 import com.shelfcurl.pdf.medical.model.MedicalLookupSettings
 import com.shelfcurl.pdf.medical.provider.MedicalSearchRequest
-import com.shelfcurl.pdf.medical.provider.SerperImageProvider
+import com.shelfcurl.pdf.medical.provider.MedoraAiProvider
 import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
 import com.shelfcurl.pdf.medical.search.MedicalQueryIntelligenceEngine
 import com.shelfcurl.pdf.medical.search.RelevanceRanker
@@ -53,14 +53,19 @@ class MedicalVisualDiscoveryTest {
 
     @Test
     fun ranksEducationalAndClinicalDifferentlyAndPreservesThePublisherLink() {
-        val results = SerperImageProvider.parse("""
-          {"images":[
-            {"title":"Labeled human tympanic membrane anatomy diagram","imageUrl":"https://atlas.example/diagram.png","link":"https://atlas.example/anatomy/ear"},
-            {"title":"Tympanic membrane otoscopy clinical photograph","imageUrl":"https://clinic.example/photo.png","link":"https://clinic.example/otoscopy"},
-            {"title":"Feline tympanic membrane","imageUrl":"https://vet.example/cat.png","link":"https://vet.example/ear"},
-            {"title":"Invalid","imageUrl":"https://atlas.example/full.jpg","link":"https://atlas.example/source.jpg"}
-          ]}
-        """.trimIndent()).filter { MedicalImagePolicy.accepts(it, "tympanic membrane") }
+        val response = MedoraAiProvider.parse("""
+          {"provider":"groq","model":"test-model",
+           "choices":[{"message":{"content":"The tympanic membrane separates the ear canal from the middle ear."}}],
+           "web":{"sources":[{"title":"Ear anatomy","url":"https://atlas.example/anatomy/ear"}],"images":[
+             {"title":"Labeled human tympanic membrane anatomy diagram","url":"https://atlas.example/diagram.png","source":"https://atlas.example/anatomy/ear"},
+             {"title":"Tympanic membrane otoscopy clinical photograph","url":"https://clinic.example/photo.png","source":"https://clinic.example/otoscopy"},
+             {"title":"Feline tympanic membrane","url":"https://vet.example/cat.png","source":"https://vet.example/ear"},
+             {"title":"Raw asset","url":"https://atlas.example/full.jpg","source":"https://atlas.example/source.jpg"}
+           ]}}
+        """.trimIndent(), "tympanic membrane")
+        val results = response.images.filter { MedicalImagePolicy.accepts(it, "tympanic membrane") }
+        assertTrue(response.definitions.single().generated)
+        assertEquals("https://atlas.example/anatomy/ear", response.definitions.single().referenceLinks!!.single().url)
         assertEquals(2, results.size)
         val terms = listOf("tympanic membrane")
         assertEquals("https://atlas.example/anatomy/ear", RelevanceRanker.rankImages(results, terms).first().sourceUrl)
@@ -68,5 +73,20 @@ class MedicalVisualDiscoveryTest {
         assertFalse(results.first().canSaveLocally)
         val exact = MedicalSearchRequest("Extosix of EAC", terms, MedicalLookupSettings(), mode = ImageSearchMode.EXACT)
         assertEquals(listOf("Extosix of EAC"), MedicalImagePolicy.searchQueries(exact))
+    }
+    @Test
+    fun sendsOptionalExcerptOutsideTheWebQueryAndOmitsPersistentSession() {
+        val settings = MedicalLookupSettings(aiIncludePdfContext = true)
+        val request = MedicalSearchRequest("incus", listOf("incus"), settings, pdfContext = "The incus connects to the stapes.")
+        val body = com.google.gson.JsonParser.parseString(MedoraAiProvider.payload(request)).asJsonObject
+        assertFalse(body.has("session"))
+        val messages = body.getAsJsonArray("messages")
+        assertTrue(messages[1].asJsonObject.get("content").asString.contains("connects"))
+        assertEquals("incus", messages[2].asJsonObject.get("content").asString)
+        settings.aiIncludePdfContext = false
+        assertFalse(MedoraAiProvider.payload(request).contains("connects"))
+        assertEquals("https://medora.example/v1/chat/completions", MedoraAiProvider.normalizeEndpoint("https://medora.example"))
+        assertNull(MedoraAiProvider.normalizeEndpoint("https://medora.example/images"))
+        assertNull(MedoraAiProvider.normalizeEndpoint("https://medora.example?key=secret"))
     }
 }

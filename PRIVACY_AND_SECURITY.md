@@ -1,9 +1,9 @@
 # Privacy and Security Architecture — Medora
 
 ## 1. Privacy-by-Design Controls
-- **Minimal Outbound Payload:** Only user-selected or user-entered terms (normalized and capped by `QueryNormalizer` to `<= 12` words / `<= 120` characters) are sent to external medical APIs.
-- **No Document Upload:** Full PDF files, page images, page text streams, patient identifiers, book filenames, and personal highlights/notes are **never** uploaded to remote APIs.
-- **No Paid AI / Secret Credentials:** Zero API keys, OAuth client secrets, or analytics SDKs are embedded in client binaries or `BuildConfig`.
+- **Minimal Outbound Payload:** Public providers receive the lookup term and search qualifiers. When configured, the Medora AI gateway can receive a PDF excerpt capped at 600 characters if the user enables that option.
+- **No Full Document Upload:** The lookup sends no full PDF, page bitmap or book filename. Excerpt sharing is off by default. The supplied Worker may store submitted lookup messages and forward them to a model provider.
+- **Gateway Credentials:** The user enters a gateway key in Settings. Android Keystore encrypts it at rest and binds it to the exact HTTPS endpoint. The authenticated chat request does not follow redirects.
 - **Clean Manifest & Backup Posture (`AndroidManifest.xml`):**
   - `android:allowBackup="false"` prevents cloud extraction of local medical reading history or PDF metadata.
   - `android:usesCleartextTraffic="false"` blocks plain HTTP traffic platform-wide.
