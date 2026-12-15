@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Images</title>
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #15171c;
+      --surface-hover: #1d2028;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --muted: #9aa0aa;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.16);
+      --teal: #14b8a6;
+      --teal-soft: rgba(20, 184, 166, 0.18);
+      --danger: #ff6b6b;
+      --radius-pill: 999px;
+      --radius-tile: 12px;
+      --radius-modal: 16px;
+      --gap: 12px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* App Shell & Header Transition */
+    .app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .search-header {
+      width: 100%;
+      z-index: 20;
+      transition: padding 220ms ease, background-color 220ms ease;
+    }
+
+    /* Empty / Start State */
+    body.is-idle:not(.is-embedded) .search-header {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px 64px;
+    }
+
+    body.is-idle:not(.is-embedded) .brand {
+      display: block;
+      margin: 0 0 22px;
+      font-size: clamp(2rem, 4vw, 2.75rem);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      color: var(--text);
+      text-align: center;
+      user-select: none;
+    }
+
+    body:not(.is-idle) .brand,
+    body.is-embedded .brand {
+      display: none;
+    }
+
+    /* Active or Embedded Docked State */
+    body:not(.is-idle) .search-header,
+    body.is-embedded .search-header {
+      position: sticky;
+      top: 0;
+      padding: 10px 14px;
+      background: rgba(11, 12, 14, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .search-shell {
+      width: 100%;
+      max-width: 740px;
+      margin: 0 auto;
+    }
+
+    .search-form {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 50px;
+      padding: 4px 6px 4px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+    }
+
+    .search-form:focus-within {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft), 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .search-icon {
+      flex: 0 0 auto;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      margin-right: 6px;
+      pointer-events: none;
+    }
+
+    .search-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 42px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .search-input::placeholder {
+      color: var(--muted);
+    }
+
+    .search-input::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .pill-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex: 0 0 auto;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 40px;
+      min-height: 40px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    .icon-btn[hidden] {
+      display: none;
+    }
+
+    .engine-btn {
+      gap: 6px;
+      padding: 0 10px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+
+    .engine-pill-label {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .engine-btn:hover .engine-pill-label {
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    /* Non-visible keyword medical modality pills */
+    .category-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 2px 0;
+    }
+
+    .category-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .cat-pill {
+      flex: 0 0 auto;
+      min-height: 34px;
+      padding: 0 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .cat-pill:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .cat-pill.is-active {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: #5eead4;
+      font-weight: 600;
+    }
+
+    /* Gallery Main */
+    .gallery-wrap {
+      width: 100%;
+      max-width: 1920px;
+      margin: 0 auto;
+      padding: 14px 14px 48px;
+      flex: 1 0 auto;
+    }
+
+    body.is-idle .gallery-wrap {
+      display: none;
+    }
+
+    .masonry {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--gap);
+      width: 100%;
+    }
+
+    .masonry-col {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+    }
+
+    .tile {
+      position: relative;
+      display: block;
+      width: 100%;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      border-radius: var(--radius-tile);
+      overflow: hidden;
+      background: var(--surface);
+      cursor: zoom-in;
+      transform: translateZ(0);
+    }
+
+    .tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        105deg,
+        rgba(255, 255, 255, 0.02) 25%,
+        rgba(255, 255, 255, 0.07) 50%,
+        rgba(255, 255, 255, 0.02) 75%
+      );
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite linear;
+      pointer-events: none;
+    }
+
+    .tile.is-loaded::before {
+      display: none;
+    }
+
+    .tile img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 220ms ease, transform 240ms ease;
+      background: transparent;
+    }
+
+    .tile.is-loaded img {
+      opacity: 1;
+    }
+
+    .tile:hover img {
+      transform: scale(1.025);
+    }
+
+    @keyframes shimmer {
+      from { background-position: 200% 0; }
+      to { background-position: -200% 0; }
+    }
+
+    /* Status / Load More */
+    .status-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 28px 16px 12px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .status-bar[hidden] {
+      display: none;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid rgba(255, 255, 255, 0.14);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .load-more-btn {
+      min-height: 44px;
+      padding: 0 22px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .load-more-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+    }
+
+    .error-text {
+      color: var(--danger);
+      margin: 0;
+    }
+
+    .sentinel {
+      height: 1px;
+      width: 100%;
+    }
+
+    /* Lightbox Modal */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 68px 64px 28px;
+      background: rgba(5, 6, 8, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .lightbox[hidden] {
+      display: none;
+    }
+
+    .lightbox-toolbar {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 102;
+    }
+
+    .lightbox-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: rgba(21, 23, 28, 0.88);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .lightbox-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .lightbox-nav {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 102;
+      min-width: 48px;
+      min-height: 48px;
+      padding: 0;
+    }
+
+    .lightbox-prev { left: 14px; }
+    .lightbox-next { right: 14px; }
+
+    .lightbox-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    .lightbox-img {
+      display: block;
+      max-width: calc(100vw - 128px);
+      max-height: calc(100vh - 96px);
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      user-select: none;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-hover);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 0.88rem;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .toast[hidden] {
+      display: none;
+    }
+
+    /* Settings Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(5, 6, 8, 0.78);
+      backdrop-filter: blur(6px);
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-modal);
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .modal-note {
+      margin: 0 0 16px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .btn-secondary,
+    .btn-primary {
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    @media (max-width: 640px) {
+      .engine-pill-label {
+        display: none;
+      }
+      .lightbox {
+        padding: 64px 12px 64px;
+      }
+      .lightbox-img {
+        max-width: calc(100vw - 24px);
+        max-height: calc(100vh - 132px);
+      }
+      .lightbox-nav {
+        top: auto;
+        bottom: 12px;
+        transform: none;
+      }
+      .lightbox-prev { left: 16px; }
+      .lightbox-next { right: 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="is-idle">
+  <div class="app">
+    <header class="search-header">
+      <h1 class="brand">Images</h1>
+      <div class="search-shell">
+        <form id="searchForm" class="search-form" role="search">
+          <span class="search-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
+
+          <label for="searchInput" class="sr-only">Search images</label>
+          <input
+            id="searchInput"
+            class="search-input"
+            type="search"
+            name="q"
+            placeholder="Search images..."
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+          />
+
+          <div class="pill-actions">
+            <button id="clearBtn" class="icon-btn" type="button" aria-label="Clear search" hidden>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+
+            <button id="settingsBtn" class="icon-btn engine-btn" type="button" aria-label="Search engine settings" title="Search engine settings">
+              <span id="engineBadge" class="engine-pill-label">Auto</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+
+            <a
+              id="googleExternalBtn"
+              class="icon-btn"
+              href="https://www.google.com/search?udm=2"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open on Google Images"
+              title="Open on Google Images"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <line x1="10" y1="14" x2="21" y2="3"></line>
+              </svg>
+            </a>
+          </div>
+        </form>
+
+        <div id="categoryStrip" class="category-strip" role="group" aria-label="Medical modality filters">
+          <button type="button" class="cat-pill is-active" data-cat="all">All</button>
+          <button type="button" class="cat-pill" data-cat="anatomy">Anatomy</button>
+          <button type="button" class="cat-pill" data-cat="ct">CT</button>
+          <button type="button" class="cat-pill" data-cat="mri">MRI</button>
+          <button type="button" class="cat-pill" data-cat="endoscopy">Endoscopy</button>
+          <button type="button" class="cat-pill" data-cat="histology">Histology</button>
+          <button type="button" class="cat-pill" data-cat="surgical">Surgical</button>
+          <button type="button" class="cat-pill" data-cat="cadaveric">Cadaveric</button>
+          <button type="button" class="cat-pill" data-cat="xray">X-ray</button>
+          <button type="button" class="cat-pill" data-cat="ultrasound">Ultrasound</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="gallery-wrap">
+      <div id="masonry" class="masonry" aria-live="polite"></div>
+
+      <div id="statusBar" class="status-bar" hidden>
+        <div id="spinner" class="spinner" hidden aria-label="Loading images"></div>
+        <p id="statusMsg" class="error-text" hidden></p>
+        <button id="loadMoreBtn" class="load-more-btn" type="button" hidden>Load more</button>
+      </div>
+
+      <div id="sentinel" class="sentinel" aria-hidden="true"></div>
+    </main>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Image preview" hidden>
+    <div class="lightbox-toolbar">
+      <a id="lbOpenLink" class="lightbox-btn" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open full image" title="Open full image">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <line x1="10" y1="14" x2="21" y2="3"></line>
+        </svg>
+      </a>
+      <button id="lbCopyBtn" class="lightbox-btn" type="button" aria-label="Copy image URL" title="Copy image URL">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+      </button>
+      <a id="lbDownloadBtn" class="lightbox-btn" href="#" download="image" aria-label="Download image" title="Download image">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </a>
+      <button id="lbCloseBtn" class="lightbox-btn" type="button" aria-label="Close preview" title="Close preview">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <button id="lbPrevBtn" class="lightbox-btn lightbox-nav lightbox-prev" type="button" aria-label="Previous image" title="Previous image">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+
+    <div class="lightbox-stage">
+      <img id="lbImg" class="lightbox-img" alt="" />
+    </div>
+
+    <button id="lbNextBtn" class="lightbox-btn lightbox-nav lightbox-next" type="button" aria-label="Next image" title="Next image">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="9 18 15 12 9 6"></polyline>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="settingsTitle" class="modal-title">Image Search Engine</h2>
+        <button id="settingsCloseBtn" class="icon-btn" type="button" aria-label="Close settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-note">
+        Google blocks direct scraping of <code>google.com</code> without an API key.
+        In <strong>Auto</strong> mode, this app uses Google Images as soon as a Google API key is configured, and otherwise uses instant zero-key web image search immediately. Keys are stored only on this device.
+      </p>
+      <form id="settingsForm">
+        <div class="field">
+          <label for="providerSelect">Provider</label>
+          <select id="providerSelect">
+            <option value="auto">Auto (Google if key set, else Instant Web)</option>
+            <option value="serper">Google via Serper API</option>
+            <option value="google-cse">Google Custom Search API</option>
+            <option value="serpapi">Google via SerpApi</option>
+            <option value="bing">Instant Web (Bing)</option>
+            <option value="openverse">Openverse</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="serperKeyInput">Serper API Key (optional)</label>
+          <input id="serperKeyInput" type="password" placeholder="SERPER_API_KEY" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="googleKeyInput">Google API Key (optional)</label>
+          <input id="googleKeyInput" type="password" placeholder="GOOGLE_API_KEY" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="googleCxInput">Google Search Engine CX ID (optional)</label>
+          <input id="googleCxInput" type="text" placeholder="GOOGLE_CX" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="serpapiKeyInput">SerpApi Key (optional)</label>
+          <input id="serpapiKeyInput" type="password" placeholder="SERPAPI_KEY" autocomplete="off" />
+        </div>
+
+        <div class="modal-actions">
+          <button id="settingsResetBtn" class="btn-secondary" type="button">Reset</button>
+          <button class="btn-primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'image_search_settings_v1';
+      const PROVIDER_LABELS = {
+        auto: 'Auto',
+        serper: 'Google (Serper)',
+        'google-cse': 'Google CSE',
+        serpapi: 'Google (SerpApi)',
+        bing: 'Web',
+        openverse: 'Openverse',
+      };
+      // Hidden suffixes added ONLY to outgoing search requests, keeping searchInput unchanged.
+      const CATEGORY_SUFFIXES = {
+        all: '',
+        anatomy: 'anatomy',
+        ct: 'CT scan',
+        mri: 'MRI',
+        endoscopy: 'endoscopy',
+        histology: 'histology',
+        surgical: 'surgery',
+        cadaveric: 'cadaver dissection',
+        xray: 'X-ray',
+        ultrasound: 'ultrasound',
+      };
+
+      const searchForm = document.getElementById('searchForm');
+      const searchInput = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearBtn');
+      const settingsBtn = document.getElementById('settingsBtn');
+      const engineBadge = document.getElementById('engineBadge');
+      const googleExternalBtn = document.getElementById('googleExternalBtn');
+      const categoryStrip = document.getElementById('categoryStrip');
+
+      const masonry = document.getElementById('masonry');
+      const statusBar = document.getElementById('statusBar');
+      const spinner = document.getElementById('spinner');
+      const statusMsg = document.getElementById('statusMsg');
+      const loadMoreBtn = document.getElementById('loadMoreBtn');
+      const sentinel = document.getElementById('sentinel');
+
+      const lightbox = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lbImg');
+      const lbOpenLink = document.getElementById('lbOpenLink');
+      const lbCopyBtn = document.getElementById('lbCopyBtn');
+      const lbDownloadBtn = document.getElementById('lbDownloadBtn');
+      const lbCloseBtn = document.getElementById('lbCloseBtn');
+      const lbPrevBtn = document.getElementById('lbPrevBtn');
+      const lbNextBtn = document.getElementById('lbNextBtn');
+
+      const settingsModal = document.getElementById('settingsModal');
+      const settingsCloseBtn = document.getElementById('settingsCloseBtn');
+      const settingsForm = document.getElementById('settingsForm');
+      const settingsResetBtn = document.getElementById('settingsResetBtn');
+      const providerSelect = document.getElementById('providerSelect');
+      const serperKeyInput = document.getElementById('serperKeyInput');
+      const googleKeyInput = document.getElementById('googleKeyInput');
+      const googleCxInput = document.getElementById('googleCxInput');
+      const serpapiKeyInput = document.getElementById('serpapiKeyInput');
+      const toast = document.getElementById('toast');
+
+      const state = {
+        query: '',
+        category: 'all',
+        lastEffectiveQuery: '',
+        page: 1,
+        hasMore: false,
+        loading: false,
+        requestId: 0,
+        abortController: null,
+        debounceTimer: null,
+        toastTimer: null,
+        images: [],
+        columns: [],
+        colHeights: [],
+        colCount: 0,
+        activeIndex: -1,
+        lastFocusedBeforeModal: null,
+        settings: loadSettings(),
+        serverProviders: {},
+      };
+
+      function loadSettings() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+          return {
+            provider: parsed.provider || 'auto',
+            serperKey: parsed.serperKey || '',
+            googleKey: parsed.googleKey || '',
+            googleCx: parsed.googleCx || '',
+            serpapiKey: parsed.serpapiKey || '',
+          };
+        } catch {
+          return { provider: 'auto', serperKey: '', googleKey: '', googleCx: '', serpapiKey: '' };
+        }
+      }
+
+      function saveSettings(next) {
+        state.settings = next;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        updateEngineBadge();
+      }
+
+      function buildEffectiveQuery(visibleQuery, category) {
+        const clean = (visibleQuery || '').trim();
+        if (!clean) return '';
+        const suffix = CATEGORY_SUFFIXES[category] || '';
+        if (!suffix) return clean;
+        const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp('\\b' + escaped + '\\b', 'i').test(clean)) return clean;
+        return clean + ' ' + suffix;
+      }
+
+      function updateCategoryPills() {
+        const pills = categoryStrip.querySelectorAll('.cat-pill');
+        pills.forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.cat === state.category);
+        });
+      }
+
+      function updateEngineBadge(actualProvider) {
+        if (actualProvider && PROVIDER_LABELS[actualProvider]) {
+          engineBadge.textContent = PROVIDER_LABELS[actualProvider];
+          return;
+        }
+        const p = state.settings.provider;
+        if (p === 'auto') {
+          if (state.settings.serperKey || state.serverProviders.serper) {
+            engineBadge.textContent = 'Google (Serper)';
+          } else if ((state.settings.googleKey && state.settings.googleCx) || state.serverProviders.googleCse) {
+            engineBadge.textContent = 'Google CSE';
+          } else if (state.settings.serpapiKey || state.serverProviders.serpapi) {
+            engineBadge.textContent = 'Google (SerpApi)';
+          } else {
+            engineBadge.textContent = 'Auto';
+          }
+        } else {
+          engineBadge.textContent = PROVIDER_LABELS[p] || 'Auto';
+        }
+      }
+
+      function getColumnCount() {
+        const w = window.innerWidth;
+        if (w < 600) return 2;
+        if (w < 900) return 3;
+        if (w < 1280) return 4;
+        if (w < 1600) return 5;
+        return 6;
+      }
+
+      function initColumns(count) {
+        state.colCount = count;
+        state.columns = [];
+        state.colHeights = [];
+        masonry.innerHTML = '';
+        for (let i = 0; i < count; i++) {
+          const col = document.createElement('div');
+          col.className = 'masonry-col';
+          masonry.appendChild(col);
+          state.columns.push(col);
+          state.colHeights.push(0);
+        }
+      }
+
+      function getShortestColumnIndex() {
+        let minIdx = 0;
+        let minVal = state.colHeights[0];
+        for (let i = 1; i < state.colHeights.length; i++) {
+          if (state.colHeights[i] < minVal) {
+            minVal = state.colHeights[i];
+            minIdx = i;
+          }
+        }
+        return minIdx;
+      }
+
+      function createTileElement(item) {
+        const w = item.width > 0 ? item.width : 400;
+        const h = item.height > 0 ? item.height : 300;
+        const clampedRatio = Math.min(2.2, Math.max(0.45, w / h));
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tile';
+        btn.style.aspectRatio = clampedRatio.toFixed(4);
+        btn.setAttribute('aria-label', `View image: ${item.alt || state.query}`);
+        btn.dataset.imageId = item.id;
+
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.alt = item.alt || state.query;
+
+        let stage = 0;
+        const proxyThumb = `/api/proxy?url=${encodeURIComponent(item.thumb)}`;
+        img.src = item.thumb;
+
+        img.addEventListener('load', () => {
+          btn.classList.add('is-loaded');
+        });
+
+        img.addEventListener('error', () => {
+          stage += 1;
+          if (stage === 1) {
+            img.src = proxyThumb;
+          } else if (stage === 2 && item.full && item.full !== item.thumb) {
+            img.src = item.full;
+          } else {
+            btn.remove();
+            const idx = state.images.findIndex((x) => x.id === item.id);
+            if (idx !== -1) {
+              state.images.splice(idx, 1);
+            }
+          }
+        });
+
+        btn.addEventListener('click', () => {
+          const currentIdx = state.images.findIndex((x) => x.id === item.id);
+          if (currentIdx !== -1) openLightbox(currentIdx);
+        });
+
+        btn.appendChild(img);
+        return { btn, invRatio: 1 / clampedRatio };
+      }
+
+      function appendImages(newItems) {
+        if (state.colCount === 0) {
+          initColumns(getColumnCount());
+        }
+        for (const item of newItems) {
+          state.images.push(item);
+          const { btn, invRatio } = createTileElement(item);
+          const colIdx = getShortestColumnIndex();
+          state.columns[colIdx].appendChild(btn);
+          state.colHeights[colIdx] += invRatio;
+        }
+      }
+
+      function relayoutIfNeeded() {
+        const nextCount = getColumnCount();
+        if (nextCount === state.colCount || state.images.length === 0) return;
+        const snapshot = [...state.images];
+        state.images = [];
+        initColumns(nextCount);
+        appendImages(snapshot);
+      }
+
+      function updateExternalGoogleLink(effectiveQuery) {
+        const clean = (effectiveQuery || '').trim();
+        googleExternalBtn.href = clean
+          ? `https://www.google.com/search?udm=2&q=${encodeURIComponent(clean)}`
+          : 'https://www.google.com/search?udm=2';
+      }
+
+      function setIdle(isIdle) {
+        document.body.classList.toggle('is-idle', isIdle);
+      }
+
+      function updateStatus({ loading = false, error = '', empty = false, hasMore = false }) {
+        const showSpinner = loading;
+        const showMsg = Boolean(error || empty);
+        const showMore = !loading && hasMore && state.images.length > 0;
+
+        spinner.hidden = !showSpinner;
+        statusMsg.hidden = !showMsg;
+        statusMsg.textContent = error || (empty ? 'No images found.' : '');
+        statusMsg.classList.toggle('error-text', Boolean(error));
+        loadMoreBtn.hidden = !showMore;
+        statusBar.hidden = !showSpinner && !showMsg && !showMore;
+      }
+
+      function buildRequestHeaders() {
+        const headers = {};
+        if (state.settings.serperKey) headers['x-serper-key'] = state.settings.serperKey;
+        if (state.settings.googleKey) headers['x-google-key'] = state.settings.googleKey;
+        if (state.settings.googleCx) headers['x-google-cx'] = state.settings.googleCx;
+        if (state.settings.serpapiKey) headers['x-serpapi-key'] = state.settings.serpapiKey;
+        return headers;
+      }
+
+      async function fetchPage(effectiveQuery, page, append) {
+        if (state.abortController) {
+          state.abortController.abort();
+        }
+        const controller = new AbortController();
+        state.abortController = controller;
+        const reqId = ++state.requestId;
+
+        state.loading = true;
+        updateStatus({ loading: true, hasMore: state.hasMore });
+
+        const url =
+          `/api/search?q=${encodeURIComponent(effectiveQuery)}` +
+          `&page=${page}` +
+          `&provider=${encodeURIComponent(state.settings.provider)}`;
+
+        try {
+          const res = await fetch(url, {
+            headers: buildRequestHeaders(),
+            signal: controller.signal,
+          });
+          const data = await res.json();
+          if (reqId !== state.requestId) return;
+
+          if (!res.ok) {
+            throw new Error(data.error || 'Search failed');
+          }
+
+          updateEngineBadge(data.provider);
+
+          if (!append) {
+            state.images = [];
+            initColumns(getColumnCount());
+          }
+
+          const existingFulls = new Set(state.images.map((img) => img.full));
+          const uniqueBatch = (data.images || []).filter((img) => !existingFulls.has(img.full));
+
+          appendImages(uniqueBatch);
+          state.page = page;
+          state.hasMore = Boolean(data.hasMore) && (data.images || []).length > 0;
+          state.loading = false;
+
+          updateStatus({
+            loading: false,
+            empty: state.images.length === 0,
+            hasMore: state.hasMore,
+          });
+        } catch (err) {
+          if (err.name === 'AbortError' || reqId !== state.requestId) return;
+          state.loading = false;
+          updateStatus({
+            loading: false,
+            error: err.message || 'Could not load images.',
+            hasMore: append && state.hasMore,
+          });
+        }
+      }
+
+      function startSearch(rawQuery, force = false) {
+        const clean = (rawQuery || '').trim();
+        const effectiveQuery = buildEffectiveQuery(clean, state.category);
+        updateExternalGoogleLink(effectiveQuery);
+
+        if (!clean) {
+          if (state.abortController) state.abortController.abort();
+          state.requestId += 1;
+          state.query = '';
+          state.lastEffectiveQuery = '';
+          state.images = [];
+          state.hasMore = false;
+          state.loading = false;
+          masonry.innerHTML = '';
+          updateStatus({});
+          setIdle(true);
+          updateEngineBadge();
+          return;
+        }
+
+        if (!force && effectiveQuery === state.lastEffectiveQuery && state.images.length > 0) return;
+
+        state.query = clean;
+        state.lastEffectiveQuery = effectiveQuery;
+        state.page = 1;
+        state.hasMore = false;
+        setIdle(false);
+        fetchPage(effectiveQuery, 1, false);
+      }
+
+      function loadNextPage() {
+        if (state.loading || !state.hasMore || !state.lastEffectiveQuery) return;
+        fetchPage(state.lastEffectiveQuery, state.page + 1, true);
+      }
+
+      // Lightbox controls
+      function openLightbox(index) {
+        if (index < 0 || index >= state.images.length) return;
+        state.lastFocusedBeforeModal = document.activeElement;
+        state.activeIndex = index;
+        renderLightboxImage();
+        lightbox.hidden = false;
+        document.body.style.overflow = 'hidden';
+        lbCloseBtn.focus();
+      }
+
+      function closeLightbox() {
+        if (lightbox.hidden) return;
+        lightbox.hidden = true;
+        document.body.style.overflow = '';
+        lbImg.removeAttribute('src');
+        if (state.lastFocusedBeforeModal && typeof state.lastFocusedBeforeModal.focus === 'function') {
+          state.lastFocusedBeforeModal.focus();
+        }
+      }
+
+      function renderLightboxImage() {
+        const item = state.images[state.activeIndex];
+        if (!item) return;
+
+        lbImg.alt = item.alt || state.query;
+        lbOpenLink.href = item.full;
+        lbDownloadBtn.href = `/api/proxy?url=${encodeURIComponent(item.full)}&download=1`;
+
+        lbImg.src = item.thumb;
+
+        const loader = new Image();
+        let fallbackAttempted = false;
+        loader.onload = () => {
+          if (state.images[state.activeIndex]?.id === item.id) {
+            lbImg.src = loader.src;
+          }
+        };
+        loader.onerror = () => {
+          if (!fallbackAttempted) {
+            fallbackAttempted = true;
+            loader.src = `/api/proxy?url=${encodeURIComponent(item.full)}`;
+          }
+        };
+        loader.src = item.full;
+
+        lbPrevBtn.hidden = state.images.length <= 1;
+        lbNextBtn.hidden = state.images.length <= 1;
+      }
+
+      function stepLightbox(delta) {
+        if (state.images.length <= 1) return;
+        state.activeIndex = (state.activeIndex + delta + state.images.length) % state.images.length;
+        renderLightboxImage();
+      }
+
+      function showToast(text) {
+        clearTimeout(state.toastTimer);
+        toast.textContent = text;
+        toast.hidden = false;
+        state.toastTimer = setTimeout(() => {
+          toast.hidden = true;
+        }, 2000);
+      }
+
+      // Settings modal controls
+      function openSettings() {
+        state.lastFocusedBeforeModal = document.activeElement;
+        providerSelect.value = state.settings.provider;
+        serperKeyInput.value = state.settings.serperKey;
+        googleKeyInput.value = state.settings.googleKey;
+        googleCxInput.value = state.settings.googleCx;
+        serpapiKeyInput.value = state.settings.serpapiKey;
+        settingsModal.hidden = false;
+        providerSelect.focus();
+      }
+
+      function closeSettings() {
+        if (settingsModal.hidden) return;
+        settingsModal.hidden = true;
+        if (state.lastFocusedBeforeModal && typeof state.lastFocusedBeforeModal.focus === 'function') {
+          state.lastFocusedBeforeModal.focus();
+        }
+      }
+
+      // Events
+      searchInput.addEventListener('input', () => {
+        const val = searchInput.value;
+        clearBtn.hidden = val.length === 0;
+        clearTimeout(state.debounceTimer);
+        state.debounceTimer = setTimeout(() => {
+          startSearch(val);
+        }, 380);
+      });
+
+      searchForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        clearTimeout(state.debounceTimer);
+        startSearch(searchInput.value, true);
+      });
+
+      clearBtn.addEventListener('click', () => {
+        clearTimeout(state.debounceTimer);
+        searchInput.value = '';
+        clearBtn.hidden = true;
+        startSearch('');
+        searchInput.focus();
+      });
+
+      categoryStrip.addEventListener('click', (e) => {
+        const btn = e.target.closest('.cat-pill');
+        if (!btn) return;
+        const nextCat = btn.dataset.cat || 'all';
+        state.category = nextCat === state.category && nextCat !== 'all' ? 'all' : nextCat;
+        updateCategoryPills();
+        const visible = searchInput.value.trim();
+        if (visible) {
+          clearTimeout(state.debounceTimer);
+          startSearch(visible, true);
+        }
+      });
+
+      googleExternalBtn.addEventListener('click', (e) => {
+        if (window.AndroidImageBridge && typeof window.AndroidImageBridge.openExternal === 'function') {
+          e.preventDefault();
+          window.AndroidImageBridge.openExternal(googleExternalBtn.href);
+        }
+      });
+
+      lbOpenLink.addEventListener('click', (e) => {
+        if (window.AndroidImageBridge && typeof window.AndroidImageBridge.openExternal === 'function') {
+          e.preventDefault();
+          window.AndroidImageBridge.openExternal(lbOpenLink.href);
+        }
+      });
+
+      lbDownloadBtn.addEventListener('click', (e) => {
+        const item = state.images[state.activeIndex];
+        if (!item) return;
+        if (window.AndroidImageBridge && typeof window.AndroidImageBridge.downloadImage === 'function') {
+          e.preventDefault();
+          window.AndroidImageBridge.downloadImage(item.full);
+          showToast('Saving image...');
+        }
+      });
+
+      loadMoreBtn.addEventListener('click', loadNextPage);
+
+      lbCloseBtn.addEventListener('click', closeLightbox);
+      lbPrevBtn.addEventListener('click', () => stepLightbox(-1));
+      lbNextBtn.addEventListener('click', () => stepLightbox(1));
+      lightbox.addEventListener('click', (e) => {
+        if (e.target === lightbox || e.target.classList.contains('lightbox-stage')) {
+          closeLightbox();
+        }
+      });
+
+      lbCopyBtn.addEventListener('click', async () => {
+        const item = state.images[state.activeIndex];
+        if (!item) return;
+        if (window.AndroidImageBridge && typeof window.AndroidImageBridge.copyUrl === 'function') {
+          const ok = window.AndroidImageBridge.copyUrl(item.full);
+          showToast(ok ? 'Image URL copied' : 'Copy failed');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(item.full);
+          showToast('Image URL copied');
+        } catch {
+          showToast('Copy failed');
+        }
+      });
+
+      settingsBtn.addEventListener('click', openSettings);
+      settingsCloseBtn.addEventListener('click', closeSettings);
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) closeSettings();
+      });
+
+      settingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveSettings({
+          provider: providerSelect.value,
+          serperKey: serperKeyInput.value.trim(),
+          googleKey: googleKeyInput.value.trim(),
+          googleCx: googleCxInput.value.trim(),
+          serpapiKey: serpapiKeyInput.value.trim(),
+        });
+        closeSettings();
+        if (state.query) {
+          startSearch(state.query, true);
+        }
+      });
+
+      settingsResetBtn.addEventListener('click', () => {
+        saveSettings({ provider: 'auto', serperKey: '', googleKey: '', googleCx: '', serpapiKey: '' });
+        providerSelect.value = 'auto';
+        serperKeyInput.value = '';
+        googleKeyInput.value = '';
+        googleCxInput.value = '';
+        serpapiKeyInput.value = '';
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!lightbox.hidden) {
+          if (e.key === 'Escape') closeLightbox();
+          else if (e.key === 'ArrowLeft') stepLightbox(-1);
+          else if (e.key === 'ArrowRight') stepLightbox(1);
+          return;
+        }
+        if (!settingsModal.hidden) {
+          if (e.key === 'Escape') closeSettings();
+          return;
+        }
+        const tag = document.activeElement?.tagName;
+        if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          e.preventDefault();
+          searchInput.focus();
+          searchInput.select();
+        }
+      });
+
+      let resizeTimer;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(relayoutIfNeeded, 140);
+      });
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            loadNextPage();
+          }
+        },
+        { rootMargin: '500px 0px' }
+      );
+      observer.observe(sentinel);
+
+      // Android WebView hooks
+      window.medoraSetQuery = (term, category, embedded) => {
+        document.body.classList.toggle('is-embedded', Boolean(embedded));
+        const nextTerm = (term || '').trim();
+        state.category = CATEGORY_SUFFIXES[category] !== undefined ? category : 'all';
+        updateCategoryPills();
+        searchInput.value = nextTerm;
+        clearBtn.hidden = nextTerm.length === 0;
+        clearTimeout(state.debounceTimer);
+        closeLightbox();
+        closeSettings();
+        if (nextTerm) {
+          startSearch(nextTerm, true);
+        } else {
+          startSearch('');
+        }
+      };
+
+      window.medoraSetEmbedded = (embedded) => {
+        document.body.classList.toggle('is-embedded', Boolean(embedded));
+      };
+
+      window.medoraHandleBack = () => {
+        if (!lightbox.hidden) {
+          closeLightbox();
+          return true;
+        }
+        if (!settingsModal.hidden) {
+          closeSettings();
+          return true;
+        }
+        return false;
+      };
+
+      fetch('/api/config')
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((cfg) => {
+          state.serverProviders = cfg.providers || {};
+          updateEngineBadge();
+        })
+        .catch(() => {});
+
+      updateCategoryPills();
+      updateEngineBadge();
+      updateExternalGoogleLink('');
+    })();
+  </script>
+</body>
+</html>

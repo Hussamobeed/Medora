@@ -155,31 +155,6 @@
                     android:textColor="@color/medora_text_primary"
                     android:textSize="14sp" />
 
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchHighQualityImages"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="High-Quality Image Thumbnails"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="14sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchWifiOnlyHd"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="Wi-Fi Only for Full-Resolution Images"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/rowResultCount"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="14sp" />
-
                 <TextView
                     android:id="@+id/rowMedoraAi"
                     android:layout_width="match_parent"
@@ -197,81 +172,6 @@
                     android:gravity="center_vertical"
                     android:textColor="@color/medora_text_primary"
                     android:textSize="14sp" />
-            </LinearLayout>
-
-            <!-- Section: Providers (Regional Compatibility) -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="MEDICAL PROVIDERS (REGIONAL CONTROL)"
-                android:textColor="@color/medora_teal_dark"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/medora_glass_surface"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchWikipedia"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="Wikipedia (Definitions &amp; Overview)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchOpenI"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="NIH Open-i (Clinical, CT, MRI, Endoscopy Figures)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchWikimedia"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="Wikimedia Commons (Anatomical Images)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchOpenverse"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="Openverse (Openly Licensed Media)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchEuropePmc"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="Europe PMC (Literature &amp; OA Figures)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchPubMed"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="PubMed / NCBI (Peer-Reviewed Abstracts)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchOntologies"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:text="Medical Ontologies (FMA / Uberon / MeSH)"
-                    android:textColor="@color/medora_text_primary"
-                    android:textSize="13sp" />
             </LinearLayout>
 
             <!-- Section: Storage, Privacy, Updates & About -->

@@ -116,8 +116,8 @@ object MedicalHttpClient {
     suspend fun postGateway(url: String, token: String, json: String): HttpFetchResult {
         val client = sharedClient.newBuilder()
             .followRedirects(false)
-            .readTimeout(40, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(65, TimeUnit.SECONDS)
             .build()
         val request = Request.Builder().url(url)
             .header("Authorization", "Bearer $token")

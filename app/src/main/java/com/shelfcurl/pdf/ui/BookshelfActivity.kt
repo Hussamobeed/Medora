@@ -82,6 +82,9 @@ class BookshelfActivity : AppCompatActivity() {
         }
 
         binding.btnAllBookmarks.setOnClickListener { showAllBookmarksDialog() }
+        binding.btnImageSearch.setOnClickListener {
+            startActivity(Intent(this, com.shelfcurl.pdf.imagesearch.ImageSearchActivity::class.java))
+        }
         binding.btnMedicalHistory.setOnClickListener {
             startActivity(Intent(this, MedicalHistoryActivity::class.java))
         }

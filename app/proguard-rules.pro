@@ -2,7 +2,10 @@
 -keep class com.shelfcurl.pdf.model.** { *; }
 -keep class com.shelfcurl.pdf.medical.model.** { *; }
 -keep class com.shelfcurl.pdf.medical.cache.** { *; }
--keep class com.shelfcurl.pdf.modules.** { *; }
+-keep class com.shelfcurl.pdf.imagesearch.** { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;

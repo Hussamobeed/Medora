@@ -65,6 +65,11 @@
             android:name=".ui.MedoraSettingsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".imagesearch.ImageSearchActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -108,6 +108,11 @@
             android:drawableTop="@drawable/ic_glass_bookmark"
             android:text="@string/bookmarks" />
         <TextView
+            android:id="@+id/btnImageSearch"
+            style="@style/Widget.Medora.DockAction"
+            android:drawableTop="@drawable/ic_glass_images"
+            android:text="@string/search_images" />
+        <TextView
             android:id="@+id/btnMedicalHistory"
             style="@style/Widget.Medora.DockAction"
             android:drawableTop="@drawable/ic_glass_history"

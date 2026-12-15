@@ -22,10 +22,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import coil.imageLoader
 import coil.dispose
-import com.shelfcurl.pdf.medical.network.loadMedicalImage
-import com.shelfcurl.pdf.medical.search.MedicalImagePolicy
+import coil.imageLoader
+import coil.load
 import coil.request.ImageRequest
 import com.shelfcurl.pdf.databinding.ActivityMedicalImageViewerBinding
 import com.shelfcurl.pdf.medical.MedicalLookupRepository
@@ -93,9 +92,6 @@ class MedicalImageViewerActivity : AppCompatActivity() {
         binding.tvViewerAttribution.setOnClickListener {
             val item = images.getOrNull(binding.vpMedicalImages.currentItem) ?: return@setOnClickListener
             val metadata = listOfNotNull(
-                item.relatedAnatomy?.let { "Related anatomy · $it" },
-                item.categories.filter { it != com.shelfcurl.pdf.medical.model.ImageCategory.ALL }
-                    .joinToString { it.label }.takeIf { it.isNotBlank() }?.let { "Metadata categories · $it" },
                 item.caption.takeIf { it.isNotBlank() }?.let { "Source description\n$it" },
                 "${item.sourceName} · ${item.author} · ${item.license}", item.sourceUrl
             ).joinToString("\n\n")
@@ -115,7 +111,7 @@ class MedicalImageViewerActivity : AppCompatActivity() {
         }
         binding.btnViewerSource.setOnClickListener {
             val item = images.getOrNull(binding.vpMedicalImages.currentItem) ?: return@setOnClickListener
-            if (MedicalImagePolicy.isHttpsUrl(item.sourceUrl)) {
+            if (isHttpsUrl(item.sourceUrl)) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl)))
             }
         }
@@ -133,13 +129,10 @@ class MedicalImageViewerActivity : AppCompatActivity() {
     private fun updateMetadata(position: Int) {
         val item = images.getOrNull(position) ?: return
         binding.tvViewerCounter.text = "${position + 1} / ${images.size}"
-        binding.tvViewerTitle.text = item.relatedAnatomy?.let { "Related anatomy · $it" } ?: item.title
+        binding.tvViewerTitle.text = item.title
         binding.tvViewerCaption.text = item.caption
         binding.tvViewerAttribution.text = "${item.sourceName} • ${item.author} • ${item.license}  ·  Details"
-
-        val settings = repository.getSettings()
-        val deferHd = settings.wifiOnlyHiRes && !MedicalHttpClient.isWifiConnected(this) && position !in forceHdPositions
-        binding.btnViewerLoadHd.visibility = if (deferHd && item.fullUrl != item.thumbnailUrl) View.VISIBLE else View.GONE
+        binding.btnViewerLoadHd.visibility = View.GONE
     }
 
     private fun saveCurrentImage() {
@@ -147,7 +140,7 @@ class MedicalImageViewerActivity : AppCompatActivity() {
         val item = images.getOrNull(pos) ?: return
         lifecycleScope.launch {
             repository.saveImage(item, pendingTerm)
-            if (!item.canSaveLocally || !MedicalImagePolicy.isReusableLicense(item.license)) {
+            if (!item.canSaveLocally) {
                 Toast.makeText(this@MedicalImageViewerActivity, "Saved source reference", Toast.LENGTH_SHORT).show()
                 return@launch
             }
@@ -220,12 +213,12 @@ class MedicalImageViewerActivity : AppCompatActivity() {
             val item = images[position]
             activeViews.entries.removeAll { it.value === holder.imageView }
             activeViews[position] = holder.imageView
-            val settings = repository.getSettings()
-            val allowHd = !settings.wifiOnlyHiRes || MedicalHttpClient.isWifiConnected(this@MedicalImageViewerActivity) || position in forceHdPositions
+            val targetUrl = item.fullUrl.ifBlank { item.thumbnailUrl }
             holder.error.visibility = View.GONE
             holder.imageView.contentDescription = item.title
-            holder.imageView.loadMedicalImage(item, preferOriginal = allowHd, allowOriginal = allowHd) {
-                holder.error.visibility = View.VISIBLE
+            holder.imageView.load(targetUrl) {
+                crossfade(true)
+                listener(onError = { _, _ -> holder.error.visibility = View.VISIBLE })
             }
             holder.error.setOnClickListener {
                 val current = holder.bindingAdapterPosition
@@ -244,4 +237,6 @@ class MedicalImageViewerActivity : AppCompatActivity() {
         inner class Holder(page: View, val imageView: ZoomableImageView, val error: TextView) :
             RecyclerView.ViewHolder(page)
     }
+
+    private fun isHttpsUrl(url: String): Boolean = url.startsWith("https://", ignoreCase = true)
 }

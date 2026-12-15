@@ -65,19 +65,8 @@ class MedoraSettingsActivity : AppCompatActivity() {
         binding.switchLookupEnabled.isChecked = ms.enabled
         binding.rowDefaultTab.text = "Default Lookup Tab: ${ms.defaultTab.title}"
         binding.rowSearchLang.text = "Medical Search Language: ${ms.searchLanguage}"
-        binding.switchHighQualityImages.isChecked = ms.highQualityImages
-        binding.switchWifiOnlyHd.isChecked = ms.wifiOnlyHiRes
-        binding.rowResultCount.text = "Results per Provider: ${ms.maxResultsPerProvider}"
         binding.rowMedoraAi.text = if (ms.aiEndpoint.isNullOrBlank()) "Medora AI · Off" else "Medora AI · Configured"
         binding.rowCacheLimit.text = "Offline Cache Limit: ${ms.cacheLimitMb} MB"
-
-        binding.switchWikipedia.isChecked = ms.enableWikipedia
-        binding.switchOpenI.isChecked = ms.enableOpenI
-        binding.switchWikimedia.isChecked = ms.enableWikimediaCommons
-        binding.switchOpenverse.isChecked = ms.enableOpenverse
-        binding.switchEuropePmc.isChecked = ms.enableEuropePmc
-        binding.switchPubMed.isChecked = ms.enablePubMed
-        binding.switchOntologies.isChecked = ms.enableOntologies
 
         binding.btnCheckUpdates.text = "Check for Updates (v${BuildConfig.VERSION_NAME})"
     }
@@ -140,33 +129,6 @@ class MedoraSettingsActivity : AppCompatActivity() {
         binding.switchLookupEnabled.setOnCheckedChangeListener { _, checked ->
             updateMedicalSettings { it.enabled = checked }
         }
-        binding.switchHighQualityImages.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.highQualityImages = checked }
-        }
-        binding.switchWifiOnlyHd.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.wifiOnlyHiRes = checked }
-        }
-        binding.switchWikipedia.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enableWikipedia = checked }
-        }
-        binding.switchOpenI.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enableOpenI = checked }
-        }
-        binding.switchWikimedia.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enableWikimediaCommons = checked }
-        }
-        binding.switchOpenverse.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enableOpenverse = checked }
-        }
-        binding.switchEuropePmc.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enableEuropePmc = checked }
-        }
-        binding.switchPubMed.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enablePubMed = checked }
-        }
-        binding.switchOntologies.setOnCheckedChangeListener { _, checked ->
-            updateMedicalSettings { it.enableOntologies = checked }
-        }
 
         binding.rowDefaultTab.setOnClickListener {
             val tabs = MedicalLookupTab.values()
@@ -187,23 +149,9 @@ class MedoraSettingsActivity : AppCompatActivity() {
             val codes = arrayOf("en", "ar", "zh", "fr", "de", "es")
             val cur = lookupRepo.getSettings().searchLanguage
             AlertDialog.Builder(this)
-                .setTitle("Wikipedia Search Language")
+                .setTitle("Medora AI Language")
                 .setSingleChoiceItems(labels, codes.indexOf(cur).coerceAtLeast(0)) { d, which ->
                     updateMedicalSettings { it.searchLanguage = codes[which] }
-                    bindValues()
-                    d.dismiss()
-                }
-                .show()
-        }
-
-        binding.rowResultCount.setOnClickListener {
-            val counts = arrayOf(5, 10, 15)
-            val labels = counts.map { "$it results per provider" }.toTypedArray()
-            val cur = lookupRepo.getSettings().maxResultsPerProvider
-            AlertDialog.Builder(this)
-                .setTitle("Initial Results per Provider")
-                .setSingleChoiceItems(labels, counts.indexOf(cur).coerceAtLeast(1)) { d, which ->
-                    updateMedicalSettings { it.maxResultsPerProvider = counts[which] }
                     bindValues()
                     d.dismiss()
                 }
@@ -240,12 +188,12 @@ class MedoraSettingsActivity : AppCompatActivity() {
 
         binding.btnPrivacyInfo.setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("Privacy & Source Attribution")
+                .setTitle("Privacy & Image Search")
                 .setMessage(
-                    "• Medora sends ONLY the normalized selected term to enabled medical providers.\n" +
+                    "• Medora AI sends only your selected term (plus optional short excerpt when enabled) to your configured HTTPS gateway.\n" +
+                        "• Images-Only Search runs directly on-device via Bing / Openverse (or optional Serper/Google CSE/SerpApi keys stored locally).\n" +
                         "• Complete PDF files or personal patient records are never uploaded.\n" +
-                        "• All lookups use HTTPS and sanitize external HTML/XML.\n" +
-                        "• Required author & license attributions for Wikimedia Commons, Openverse, Europe PMC, Wikipedia, and PubMed are always preserved.\n\n" +
+                        "• The on-device image proxy enforces SSRF IP/DNS blocking and a 10 MB size cap.\n\n" +
                         "${getString(R.string.educational_disclaimer)}"
                 )
                 .setPositiveButton("OK", null)

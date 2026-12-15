@@ -15,6 +15,7 @@ import android.widget.EditText
 import android.widget.PopupMenu
 import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -25,10 +26,9 @@ import com.shelfcurl.pdf.data.LibraryRepository
 import com.shelfcurl.pdf.databinding.ActivityReaderBinding
 import com.shelfcurl.pdf.databinding.ViewMedicalLookupPanelBinding
 import com.shelfcurl.pdf.medical.MedicalLookupViewModel
-import com.shelfcurl.pdf.medical.model.MedicalArticleItem
 import com.shelfcurl.pdf.medical.model.MedicalDefinition
-import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import com.shelfcurl.pdf.medical.model.MedicalLookupTab
+import com.shelfcurl.pdf.medical.search.MarkdownTextFormatter
 import com.shelfcurl.pdf.model.BookItem
 import com.shelfcurl.pdf.model.HighlightItem
 import com.shelfcurl.pdf.model.NormalizedRect
@@ -36,7 +36,6 @@ import com.shelfcurl.pdf.model.ReaderSettings
 import com.shelfcurl.pdf.pdf.PdfPageEngine
 import com.shelfcurl.pdf.ui.lookup.MedicalLookupBottomSheet
 import com.shelfcurl.pdf.ui.lookup.MedicalLookupPanelController
-import com.shelfcurl.pdf.ui.viewer.MedicalImageViewerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -97,7 +96,26 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
 
         setupControls()
         setupMedicalLookup()
+        setupBackNavigation()
         loadBookFromIntent()
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isTabletLayout() && lookupViewModel.uiState.value.isOpen) {
+                    val ctrl = sidePanelController
+                    if (ctrl != null) {
+                        ctrl.handleBackPress { lookupViewModel.closePanel() }
+                        return
+                    }
+                    lookupViewModel.closePanel()
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        })
     }
 
     override fun onInit(status: Int) {
@@ -108,6 +126,8 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
     }
 
     override fun onDestroy() {
+        sidePanelController?.destroy()
+        sidePanelController = null
         tts?.stop()
         tts?.shutdown()
         engine?.close()
@@ -227,9 +247,6 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         }
         binding.btnLookupImages.setOnClickListener {
             openMedicalLookup(selectedText, MedicalLookupTab.IMAGES)
-        }
-        binding.btnLookupResearch.setOnClickListener {
-            openMedicalLookup(selectedText, MedicalLookupTab.RESEARCH)
         }
 
         // Selection toolbar actions
@@ -381,13 +398,10 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
         lastLookupRects = selectedRects
         lastLookupPage = renderedPage
         val excerpt = binding.pdfView.localSearchContext()
-        val context = excerpt + " " + book?.title.orEmpty()
-        val specialty = com.shelfcurl.pdf.medical.search.MedicalQueryIntelligenceEngine.detectSpecialty(context)
         binding.pdfView.clearSelection()
         lookupViewModel.lookup(
             rawQuery = rawTerm,
             initialTab = tab,
-            specialty = specialty,
             pdfContext = excerpt.takeIf { rawTerm.isNotBlank() && rawTerm == lastLookupText },
             bookId = book?.id,
             pageIndex = currentPage
@@ -401,7 +415,13 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
     }
 
     override fun onSaveDefinitionToCurrentNote(def: MedicalDefinition) {
-        val noteText = "${def.title}: ${def.summary.take(360)}\nSource: ${def.sourceName} (${def.sourceUrl})"
+        val cleanSummary = MarkdownTextFormatter.toPlainText(def.summary)
+        val noteText = buildString {
+            append(def.title).append(": ").append(cleanSummary.take(400))
+            if (def.sourceUrl.isNotBlank()) {
+                append("\nSource: ").append(def.sourceName).append(" (").append(def.sourceUrl).append(')')
+            }
+        }
         val page = lastLookupPage
         if (page != null && lastLookupRects.isNotEmpty() && lastLookupText.isNotBlank()) {
             val tealHighlight = Color.argb(95, 20, 184, 166)
@@ -411,23 +431,6 @@ class ReaderActivity : AppCompatActivity(), TextToSpeech.OnInitListener, Medical
             cm.setPrimaryClip(ClipData.newPlainText("Medora Reference", noteText))
             Toast.makeText(this, "Copied definition (select PDF text first to attach as highlight note)", Toast.LENGTH_LONG).show()
         }
-    }
-
-    override fun onSaveArticleFromLookup(article: MedicalArticleItem) {
-        lifecycleScope.launch {
-            lookupViewModel.repository.saveArticle(article, lookupViewModel.uiState.value.normalizedQuery)
-            Toast.makeText(this@ReaderActivity, "Saved article reference", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    override fun onOpenImageGallery(images: List<MedicalImageItem>, index: Int) {
-        if (images.isEmpty()) return
-        MedicalImageViewerActivity.launch(
-            context = this,
-            images = images,
-            startIndex = index,
-            term = lookupViewModel.uiState.value.normalizedQuery
-        )
     }
 
     override fun getActiveBookId(): String? = book?.id

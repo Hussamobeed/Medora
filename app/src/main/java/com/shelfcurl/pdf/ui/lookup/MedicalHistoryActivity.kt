@@ -108,7 +108,7 @@ class MedicalHistoryActivity : AppCompatActivity() {
                         license = it.license,
                         sourceName = it.sourceName,
                         sourceUrl = it.sourceUrl,
-                        provider = ProviderId.WIKIMEDIA_COMMONS
+                        provider = ProviderId.IMAGE_SEARCH
                     )
                     HistoryRow(
                         id = it.imageId,
@@ -180,7 +180,7 @@ class MedicalHistoryActivity : AppCompatActivity() {
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_medical_article, parent, false)
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_medical_history_row, parent, false)
             return VH(v)
         }
 
@@ -188,18 +188,14 @@ class MedicalHistoryActivity : AppCompatActivity() {
         override fun getItemCount(): Int = rows.size
 
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
-            private val tvBadge: TextView = v.findViewById(R.id.tvArticleBadge)
-            private val tvTitle: TextView = v.findViewById(R.id.tvArticleTitle)
-            private val tvMeta: TextView = v.findViewById(R.id.tvArticleMeta)
-            private val tvAbstract: TextView = v.findViewById(R.id.tvArticleAbstract)
-            private val btnSave: TextView = v.findViewById(R.id.btnSaveArticle)
-            private val btnOpen: TextView = v.findViewById(R.id.btnOpenArticle)
+            private val tvTitle: TextView = v.findViewById(R.id.tvHistoryTitle)
+            private val tvMeta: TextView = v.findViewById(R.id.tvHistoryMeta)
+            private val btnSave: TextView = v.findViewById(R.id.btnHistoryRemove)
+            private val btnOpen: TextView = v.findViewById(R.id.btnHistoryOpen)
 
             fun bind(row: HistoryRow) {
-                tvBadge.visibility = View.GONE
                 tvTitle.text = row.title
                 tvMeta.text = row.subtitle
-                tvAbstract.visibility = View.GONE
 
                 btnSave.visibility = if (row.canDelete) View.VISIBLE else View.GONE
                 btnSave.text = "Remove"

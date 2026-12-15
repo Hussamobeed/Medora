@@ -2,6 +2,7 @@ package com.shelfcurl.pdf.ui.lookup
 
 import android.app.Dialog
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -14,21 +15,17 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.shelfcurl.pdf.databinding.ViewMedicalLookupPanelBinding
 import com.shelfcurl.pdf.medical.MedicalLookupViewModel
-import com.shelfcurl.pdf.medical.model.MedicalArticleItem
 import com.shelfcurl.pdf.medical.model.MedicalDefinition
-import com.shelfcurl.pdf.medical.model.MedicalImageItem
 import kotlinx.coroutines.launch
 
 /**
- * Expandable modal bottom sheet hosting the Medical Lookup panel on phone screens
+ * Expandable modal bottom sheet hosting Medora AI & Images-Only Search on phone screens
  * while keeping the PDF reader's page, zoom, and scroll state untouched underneath.
  */
 class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
 
     interface HostCallbacks {
         fun onSaveDefinitionToCurrentNote(def: MedicalDefinition)
-        fun onSaveArticleFromLookup(article: MedicalArticleItem)
-        fun onOpenImageGallery(images: List<MedicalImageItem>, index: Int)
         fun getActiveBookId(): String?
         fun getActivePageIndex(): Int
     }
@@ -49,6 +46,22 @@ class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
                 sheet.layoutParams = sheet.layoutParams.apply { height = (availableHeight * 0.92f).toInt() }
                 behavior.peekHeight = (availableHeight * 0.62f).toInt()
                 behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            }
+        }
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                val ctrl = controller
+                if (ctrl != null) {
+                    ctrl.handleBackPress {
+                        viewModel.closePanel()
+                        dismissAllowingStateLoss()
+                    }
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
             }
         }
         return dialog
@@ -84,8 +97,9 @@ class MedicalLookupBottomSheet : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
+        controller?.destroy()
         controller = null
         _binding = null
+        super.onDestroyView()
     }
 }
