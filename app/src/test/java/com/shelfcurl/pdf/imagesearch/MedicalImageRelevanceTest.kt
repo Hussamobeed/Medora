@@ -30,7 +30,7 @@ class MedicalImageRelevanceTest {
         assertTrue(queries.any { it.contains("anatomy") })
         assertTrue(queries.any { it.contains("endoscopy") })
         assertTrue(queries.any { it.contains("radiology") })
-        assertTrue(queries.all { it.contains("-site:pinterest.com") })
+        assertTrue(queries.all { it.contains("-pinterest") })
     }
 
     @Test
@@ -199,5 +199,79 @@ class MedicalImageRelevanceTest {
         assertEquals("Wikimedia Commons", wiki[0].sourceName)
         assertEquals(1200, wiki[0].width)
         assertTrue(wiki[0].alt.contains("Nasal cavity anatomy"))
+    }
+
+    @Test
+    fun simpleQueriesAreOperatorFreeForBaiduAndBroadening() {
+        val queries = MedicalImageRelevance.buildSimpleQueries("cerebellopontine angle", "all")
+        assertTrue(queries.isNotEmpty())
+        assertTrue(queries.all { !it.contains("\"") && !it.contains("-") })
+        assertTrue(queries.first().contains("cerebellopontine angle anatomy"))
+        assertTrue(queries.any { it.contains("MRI") })
+    }
+
+    @Test
+    fun hyphenatedCaptionMatchesCompoundTerm() {
+        val results = listOf(
+            img(
+                "Cerebello-pontine angle anatomy, cranial nerves",
+                "https://www.kenhub.com/en/library/anatomy/cerebellopontine-angle"
+            )
+        )
+        val filtered = MedicalImageRelevance.filterAndRank(results, "cerebellopontine angle", "all")
+        assertEquals(1, filtered.size)
+    }
+
+    @Test
+    fun lastResortShowsTrustedMedicalSourceInsteadOfEmptyGrid() {
+        // Caption does not repeat the term, but the source is a trusted
+        // medical one with clear medical signals: better than empty.
+        val results = listOf(
+            img(
+                "Axial MRI through the posterior fossa, patient with schwannoma",
+                "https://radiopaedia.org/cases/posterior-fossa-mass"
+            ),
+            img("Cute cat wallpaper", "https://example.com/cat")
+        )
+        val filtered = MedicalImageRelevance.filterAndRank(results, "cerebellopontine angle", "all")
+        assertEquals(1, filtered.size)
+        assertTrue(filtered[0].source.contains("radiopaedia"))
+    }
+
+    @Test
+    fun parsesBaiduAndWikipediaPayloads() {
+        val baidu = ImageSearchBackend.parseBaiduJson(
+            """
+            {"data":[
+              {"thumbURL":"https:\/\/img.example.com\/thumb.jpg",
+               "width":900,"height":700,
+               "fromPageTitleEnc":"Cerebellopontine angle anatomy - Radiopaedia",
+               "fromURLHost":"radiopaedia.org",
+               "replaceUrl":[{"ObjURL":"https:\/\/radiopaedia.org\/images\/cpa.jpg",
+                              "FromURL":"https:\/\/radiopaedia.org\/articles\/cerebellopontine-angle"}]},
+              {}
+            ]}
+            """.trimIndent(),
+            "cerebellopontine angle anatomy medical"
+        )
+        assertEquals(1, baidu.size)
+        assertEquals("https://radiopaedia.org/images/cpa.jpg", baidu[0].full)
+        assertEquals("radiopaedia.org", baidu[0].sourceName)
+        assertTrue(baidu[0].alt.contains("Cerebellopontine angle"))
+
+        val wiki = ImageSearchBackend.parseWikipediaJson(
+            """
+            {"query":{"pages":{
+              "123":{"title":"Cerebellopontine angle",
+                     "original":{"source":"https://upload.wikimedia.org/cpa.jpg","width":1000,"height":800},
+                     "thumbnail":{"source":"https://upload.wikimedia.org/thumb/cpa.jpg"}},
+              "124":{"title":"Unrelated article"}
+            }}}
+            """.trimIndent(),
+            "cerebellopontine angle"
+        )
+        assertEquals(1, wiki.size)
+        assertEquals("Wikipedia", wiki[0].sourceName)
+        assertEquals("Cerebellopontine angle", wiki[0].alt)
     }
 }

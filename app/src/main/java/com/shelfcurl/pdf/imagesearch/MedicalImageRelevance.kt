@@ -216,10 +216,7 @@ object MedicalImageRelevance {
     // ------------------------------------------------------------ query build
 
     private const val NEGATIVES =
-        "-tattoo -wallpaper -cartoon -clipart -logo -icon -\"for sale\" -buy -price " +
-            "-site:pinterest.com -site:amazon.com -site:ebay.com -site:aliexpress.com " +
-            "-site:etsy.com -site:shutterstock.com -site:dreamstime.com -site:vecteezy.com " +
-            "-site:freepik.com -site:facebook.com -site:instagram.com -site:tiktok.com"
+        "-tattoo -wallpaper -cartoon -clipart -logo -pinterest -amazon -ebay -shutterstock"
 
     private fun modalityPhrase(category: String): String = when (category) {
         "anatomy" -> "human anatomy labeled diagram"
@@ -308,6 +305,33 @@ object MedicalImageRelevance {
         } else {
             "$core ${modalityPhrase(cat)}$region"
         }.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /**
+     * Operator-free phrasing for engines that handle quotes/negatives poorly
+     * (Baidu, Bing CN) and for the broadening ladder when the strict queries
+     * return too little: core term + modality words + region, nothing else.
+     */
+    fun buildSimpleQueries(term: String, category: String, context: String = ""): List<String> {
+        val core = coreTerm(term, context)
+        if (core.isBlank()) return emptyList()
+        val hints = contextHints(term, context)
+        val region = hints.regions.firstOrNull()?.let { " $it" }.orEmpty()
+        val cat = normalizeCategory(category)
+        val queries = if (cat == "all") {
+            listOf(
+                "$core anatomy medical$region",
+                "$core MRI radiology$region",
+                "$core endoscopy clinical$region",
+                "$core medical$region"
+            )
+        } else {
+            listOf(
+                "$core ${modalityPhrase(cat)}$region",
+                "$core medical$region"
+            )
+        }
+        return queries.distinct()
     }
 
     // --------------------------------------------------------- filter & rank
@@ -444,15 +468,24 @@ object MedicalImageRelevance {
 
         val coreTokens = tokens(core).distinct()
         val textTokens = tokens(text).toSet()
-        val matched = coreTokens.count { it in textTokens }
+        // "cerebello-pontine" in a caption must match "cerebellopontine".
+        val textConcat = textTokens.joinToString("")
+        val matched = coreTokens.count { token ->
+            token in textTokens || (token.length >= 6 && textConcat.contains(token))
+        }
         val coverage = if (coreTokens.isEmpty()) 0.0 else matched.toDouble() / coreTokens.size
 
         var score = 0.0
         // A multi-word exact phrase is strong evidence; a single ambiguous
         // word in a title (concha, sinus, polyp) is not, on its own.
         val exactBonus = if (coreTokens.size >= 2) 50.0 else 25.0
-        if (core.isNotBlank() && altLower.contains(core.lowercase())) score += exactBonus
-        else if (core.isNotBlank() && text.contains(core.lowercase())) score += exactBonus * 0.6
+        val squashedCore = core.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val squashedAlt = altLower.replace(Regex("[^a-z0-9]"), "")
+        val squashedText = text.replace(Regex("[^a-z0-9]"), "")
+        if (squashedCore.isNotBlank() && squashedAlt.contains(squashedCore)) score += exactBonus
+        else if (squashedCore.isNotBlank() && squashedText.contains(squashedCore)) {
+            score += exactBonus * 0.6
+        }
         val synonymMatched = synonymsOf(core).any { altLower.contains(it) || text.contains(it) }
         if (synonymMatched) score += 25.0
         score += coverage * 40.0
@@ -531,6 +564,17 @@ object MedicalImageRelevance {
             it.score >= 20.0 && it.termMatched &&
                 (it.medicalSignals > 0 || it.trusted)
         }
-        return relaxed.take(limit).map { it.image }
+        if (relaxed.isNotEmpty()) return relaxed.take(limit).map { it.image }
+
+        // Last resort, only when everything above is empty (e.g. the strict
+        // engines are unreachable and only a medical source answered with
+        // captions that do not repeat the term): trusted medical sources
+        // with real medical signals, or any term-matched result. Hard
+        // rejects above still never appear.
+        val lastResort = scored.filter {
+            (it.trusted && it.medicalSignals >= 2 && it.score >= 35.0) ||
+                (it.termMatched && it.score >= 15.0)
+        }
+        return lastResort.take(limit).map { it.image }
     }
 }

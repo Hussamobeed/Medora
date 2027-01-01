@@ -2,6 +2,11 @@
 
 All notable changes for **Medora – Smart Medical Reader** (preserving `com.shelfcurl.pdf` compatibility).
 
+## [v1.20.0] — Fix empty image results (cerebellopontine angle)
+- v1.19 could show an empty grid when its engines were unreachable from the reader's network (Wikimedia/Bing from mainland China without a VPN) even though medical images exist. Auto mode now also searches Baidu Images (China-accessible) with operator-free medical queries, Bing CN with a markup-variant parser, and Wikipedia article lead images, all in parallel with NIH Open-i and Wikimedia Commons.
+- Broadening ladder: if strict queries leave fewer than 6 images, retry with simplified phrasings on both web engines plus Openverse; last-resort tier shows trusted medical-source results instead of an empty grid (hard rejects still never appear).
+- Hyphen/compound-insensitive term matching ("cerebello-pontine" matches "cerebellopontine"), shorter negative terms without site: operators, and per-source raw counts in the empty-state message for diagnosis.
+
 ## [v1.19.0] — Medical-only image search restored on the direct engine
 - The v1.18 direct Images-Only Search sent the bare selected term to a general image engine, so ambiguous terms (concha, sinus, polyp...) returned unrelated pictures. Every search is now expanded with a medical modality (anatomy/endoscopy/radiology/histology/surgery), abbreviation/synonym expansion (TM = tympanic membrane), negative terms/sites, and the anatomical region inferred locally from the PDF sentence around the term.
 - Auto mode merges the direct web search (Bing, or Google via a user key) with NIH Open-i human biomedical figures and Wikimedia Commons, then filters and ranks as one set: commerce/stock/social/wallpaper and non-human results are dropped, trusted medical sources rank first, and each tile/lightbox shows its source and caption.

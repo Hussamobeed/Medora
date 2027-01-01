@@ -857,6 +857,7 @@
             <option value="google-cse">Google Custom Search API</option>
             <option value="serpapi">Google via SerpApi</option>
             <option value="bing">Web only (Bing, medical-filtered)</option>
+            <option value="baidu">Web only (Baidu, medical-filtered)</option>
             <option value="openverse">Openverse (medical-filtered)</option>
           </select>
         </div>
@@ -900,6 +901,7 @@
         'google-cse': 'Google CSE',
         serpapi: 'Google (SerpApi)',
         bing: 'Web',
+        baidu: 'Baidu',
         openverse: 'Openverse',
         medical: 'Medical sources',
         openi: 'NIH Open-i',
@@ -979,6 +981,7 @@
         lastFocusedBeforeModal: null,
         settings: loadSettings(),
         serverProviders: {},
+        lastDebug: '',
       };
 
       function loadSettings() {
@@ -1168,7 +1171,10 @@
 
         spinner.hidden = !showSpinner;
         statusMsg.hidden = !showMsg;
-        statusMsg.textContent = error || (empty ? 'No medical images found for this term. Try another category above.' : '');
+        statusMsg.textContent = error || (empty
+            ? 'No medical images found for this term. Try another category above.' +
+              (state.lastDebug ? ' Sources: ' + state.lastDebug + '.' : '')
+            : '');
         statusMsg.classList.toggle('error-text', Boolean(error));
         loadMoreBtn.hidden = !showMore;
         statusBar.hidden = !showSpinner && !showMsg && !showMore;
@@ -1220,6 +1226,7 @@
           }
 
           updateEngineBadge(data.provider);
+          state.lastDebug = data.debug || '';
           if (data.category && CATEGORY_SUFFIXES[data.category] !== undefined) {
             state.category = data.category;
             updateCategoryPills();
