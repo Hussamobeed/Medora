@@ -57,6 +57,7 @@ class MedicalLookupViewModel(application: Application) : AndroidViewModel(applic
                 activeTab = tab,
                 rawQuery = rawQuery,
                 normalizedQuery = normalized,
+                pdfContext = pdfContext.orEmpty(),
                 result = null,
                 isOffline = offline,
                 errorMessage = if (normalized.isBlank()) "Enter a medical term to search." else null,

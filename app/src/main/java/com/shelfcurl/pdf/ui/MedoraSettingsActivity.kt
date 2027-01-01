@@ -191,7 +191,7 @@ class MedoraSettingsActivity : AppCompatActivity() {
                 .setTitle("Privacy & Image Search")
                 .setMessage(
                     "• Medora AI sends only your selected term (plus optional short excerpt when enabled) to your configured HTTPS gateway.\n" +
-                        "• Images-Only Search runs directly on-device via Bing / Openverse (or optional Serper/Google CSE/SerpApi keys stored locally).\n" +
+                        "• Medical image search runs on-device: the term is expanded with a medical modality and searched on NIH Open-i, Wikimedia Commons and Bing (or optional Serper/Google CSE/SerpApi keys stored locally), then filtered to medical results. The PDF sentence around the term is read locally only to infer modality/region and is not sent to image providers.\n" +
                         "• Complete PDF files or personal patient records are never uploaded.\n" +
                         "• The on-device image proxy enforces SSRF IP/DNS blocking and a 10 MB size cap.\n\n" +
                         "${getString(R.string.educational_disclaimer)}"

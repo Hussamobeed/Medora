@@ -343,8 +343,49 @@
       opacity: 1;
     }
 
-    .tile:hover img {
+      .tile:hover img {
       transform: scale(1.025);
+    }
+
+    .tile-source {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      max-width: calc(100% - 12px);
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: rgba(5, 10, 14, 0.72);
+      color: #d7f3ee;
+      font-size: 0.66rem;
+      line-height: 1.5;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    .lightbox-caption {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      max-width: min(92vw, 760px);
+      max-height: 22vh;
+      overflow: hidden;
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: rgba(5, 10, 14, 0.78);
+      color: #e8f4f1;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      text-align: center;
+    }
+
+    .lightbox-caption .caption-source {
+      display: block;
+      margin-top: 2px;
+      color: #8fd8cb;
+      font-size: 0.72rem;
     }
 
     @keyframes shimmer {
@@ -664,13 +705,13 @@
             </svg>
           </span>
 
-          <label for="searchInput" class="sr-only">Search images</label>
+          <label for="searchInput" class="sr-only">Search medical images</label>
           <input
             id="searchInput"
             class="search-input"
             type="search"
             name="q"
-            placeholder="Search images..."
+            placeholder="Search medical images: anatomy, endoscopy, CT..."
             autocomplete="off"
             spellcheck="false"
             autofocus
@@ -778,6 +819,7 @@
     <div class="lightbox-stage">
       <img id="lbImg" class="lightbox-img" alt="" />
     </div>
+    <div id="lbCaption" class="lightbox-caption" hidden></div>
 
     <button id="lbNextBtn" class="lightbox-btn lightbox-nav lightbox-next" type="button" aria-label="Next image" title="Next image">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -799,19 +841,23 @@
         </button>
       </div>
       <p class="modal-note">
-        Google blocks direct scraping of <code>google.com</code> without an API key.
-        In <strong>Auto</strong> mode, this app uses Google Images as soon as a Google API key is configured, and otherwise uses instant zero-key web image search immediately. Keys are stored only on this device.
+        Medora image search is medical-only: every term is searched with a
+        medical modality (anatomy, endoscopy, radiology, histology, surgery),
+        merged with NIH Open-i and Wikimedia Commons, and filtered so unrelated
+        pictures are dropped. In <strong>Auto</strong> mode a Google API key,
+        if configured, replaces the zero-key web engine. Keys are stored only
+        on this device.
       </p>
       <form id="settingsForm">
         <div class="field">
           <label for="providerSelect">Provider</label>
           <select id="providerSelect">
-            <option value="auto">Auto (Google if key set, else Instant Web)</option>
+            <option value="auto">Auto — Medical (NIH Open-i + Wikimedia + filtered web)</option>
             <option value="serper">Google via Serper API</option>
             <option value="google-cse">Google Custom Search API</option>
             <option value="serpapi">Google via SerpApi</option>
-            <option value="bing">Instant Web (Bing)</option>
-            <option value="openverse">Openverse</option>
+            <option value="bing">Web only (Bing, medical-filtered)</option>
+            <option value="openverse">Openverse (medical-filtered)</option>
           </select>
         </div>
 
@@ -855,19 +901,24 @@
         serpapi: 'Google (SerpApi)',
         bing: 'Web',
         openverse: 'Openverse',
+        medical: 'Medical sources',
+        openi: 'NIH Open-i',
+        wikimedia: 'Wikimedia',
       };
-      // Hidden suffixes added ONLY to outgoing search requests, keeping searchInput unchanged.
+      // Medical modality phrases for the external Google Images link. The
+      // in-app search sends the bare term + category + PDF context to the
+      // local backend, which builds the full medical query set itself.
       const CATEGORY_SUFFIXES = {
-        all: '',
-        anatomy: 'anatomy',
-        ct: 'CT scan',
-        mri: 'MRI',
-        endoscopy: 'endoscopy',
-        histology: 'histology',
-        surgical: 'surgery',
-        cadaveric: 'cadaver dissection',
-        xray: 'X-ray',
-        ultrasound: 'ultrasound',
+        all: 'anatomy endoscopy radiology medical',
+        anatomy: 'human anatomy labeled diagram',
+        ct: 'CT scan radiology',
+        mri: 'MRI radiology',
+        endoscopy: 'endoscopic view clinical',
+        histology: 'histology microscopy',
+        surgical: 'surgery intraoperative',
+        cadaveric: 'cadaveric dissection anatomy',
+        xray: 'X-ray radiograph',
+        ultrasound: 'ultrasound sonography',
       };
 
       const searchForm = document.getElementById('searchForm');
@@ -893,6 +944,7 @@
       const lbCloseBtn = document.getElementById('lbCloseBtn');
       const lbPrevBtn = document.getElementById('lbPrevBtn');
       const lbNextBtn = document.getElementById('lbNextBtn');
+      const lbCaption = document.getElementById('lbCaption');
 
       const settingsModal = document.getElementById('settingsModal');
       const settingsCloseBtn = document.getElementById('settingsCloseBtn');
@@ -908,6 +960,9 @@
       const state = {
         query: '',
         category: 'all',
+        categoryExplicit: false,
+        context: '',
+        contextTerm: '',
         lastEffectiveQuery: '',
         page: 1,
         hasMore: false,
@@ -950,11 +1005,8 @@
       function buildEffectiveQuery(visibleQuery, category) {
         const clean = (visibleQuery || '').trim();
         if (!clean) return '';
-        const suffix = CATEGORY_SUFFIXES[category] || '';
-        if (!suffix) return clean;
-        const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (new RegExp('\\b' + escaped + '\\b', 'i').test(clean)) return clean;
-        return clean + ' ' + suffix;
+        const suffix = CATEGORY_SUFFIXES[category] || CATEGORY_SUFFIXES.all;
+        return '"' + clean + '" ' + suffix;
       }
 
       function updateCategoryPills() {
@@ -978,7 +1030,7 @@
           } else if (state.settings.serpapiKey || state.serverProviders.serpapi) {
             engineBadge.textContent = 'Google (SerpApi)';
           } else {
-            engineBadge.textContent = 'Auto';
+            engineBadge.textContent = 'Medical sources';
           }
         } else {
           engineBadge.textContent = PROVIDER_LABELS[p] || 'Auto';
@@ -1066,6 +1118,13 @@
         });
 
         btn.appendChild(img);
+        const sourceLabel = item.sourceName || '';
+        if (sourceLabel) {
+          const badge = document.createElement('span');
+          badge.className = 'tile-source';
+          badge.textContent = sourceLabel;
+          btn.appendChild(badge);
+        }
         return { btn, invRatio: 1 / clampedRatio };
       }
 
@@ -1109,7 +1168,7 @@
 
         spinner.hidden = !showSpinner;
         statusMsg.hidden = !showMsg;
-        statusMsg.textContent = error || (empty ? 'No images found.' : '');
+        statusMsg.textContent = error || (empty ? 'No medical images found for this term. Try another category above.' : '');
         statusMsg.classList.toggle('error-text', Boolean(error));
         loadMoreBtn.hidden = !showMore;
         statusBar.hidden = !showSpinner && !showMsg && !showMore;
@@ -1124,7 +1183,7 @@
         return headers;
       }
 
-      async function fetchPage(effectiveQuery, page, append) {
+      async function fetchPage(visibleQuery, page, append) {
         if (state.abortController) {
           state.abortController.abort();
         }
@@ -1135,10 +1194,18 @@
         state.loading = true;
         updateStatus({ loading: true, hasMore: state.hasMore });
 
-        const url =
-          `/api/search?q=${encodeURIComponent(effectiveQuery)}` +
+        let url =
+          `/api/search?q=${encodeURIComponent(visibleQuery)}` +
           `&page=${page}` +
           `&provider=${encodeURIComponent(state.settings.provider)}`;
+        // No cat parameter = backend infers the modality from the PDF
+        // context; an explicit category (including All) is sent as chosen.
+        if (state.categoryExplicit) {
+          url += `&cat=${encodeURIComponent(state.category)}`;
+        }
+        if (state.context) {
+          url += `&ctx=${encodeURIComponent(state.context)}`;
+        }
 
         try {
           const res = await fetch(url, {
@@ -1153,6 +1220,10 @@
           }
 
           updateEngineBadge(data.provider);
+          if (data.category && CATEGORY_SUFFIXES[data.category] !== undefined) {
+            state.category = data.category;
+            updateCategoryPills();
+          }
 
           if (!append) {
             state.images = [];
@@ -1186,6 +1257,9 @@
       function startSearch(rawQuery, force = false) {
         const clean = (rawQuery || '').trim();
         const effectiveQuery = buildEffectiveQuery(clean, state.category);
+        const searchKey = clean + '|' +
+          (state.categoryExplicit ? state.category : 'auto-cat') + '|' +
+          (state.context ? 'ctx' : 'noctx');
         updateExternalGoogleLink(effectiveQuery);
 
         if (!clean) {
@@ -1203,19 +1277,19 @@
           return;
         }
 
-        if (!force && effectiveQuery === state.lastEffectiveQuery && state.images.length > 0) return;
+        if (!force && searchKey === state.lastEffectiveQuery && state.images.length > 0) return;
 
         state.query = clean;
-        state.lastEffectiveQuery = effectiveQuery;
+        state.lastEffectiveQuery = searchKey;
         state.page = 1;
         state.hasMore = false;
         setIdle(false);
-        fetchPage(effectiveQuery, 1, false);
+        fetchPage(clean, 1, false);
       }
 
       function loadNextPage() {
-        if (state.loading || !state.hasMore || !state.lastEffectiveQuery) return;
-        fetchPage(state.lastEffectiveQuery, state.page + 1, true);
+        if (state.loading || !state.hasMore || !state.query) return;
+        fetchPage(state.query, state.page + 1, true);
       }
 
       // Lightbox controls
@@ -1244,7 +1318,16 @@
         if (!item) return;
 
         lbImg.alt = item.alt || state.query;
-        lbOpenLink.href = item.full;
+        const captionText = (item.alt || '').trim();
+        lbCaption.hidden = !captionText && !item.sourceName;
+        lbCaption.textContent = captionText;
+        if (item.sourceName) {
+          const src = document.createElement('span');
+          src.className = 'caption-source';
+          src.textContent = item.sourceName;
+          lbCaption.appendChild(src);
+        }
+        lbOpenLink.href = item.source || item.full;
         lbDownloadBtn.href = `/api/proxy?url=${encodeURIComponent(item.full)}&download=1`;
 
         lbImg.src = item.thumb;
@@ -1306,6 +1389,10 @@
       // Events
       searchInput.addEventListener('input', () => {
         const val = searchInput.value;
+        if (val.trim() !== state.contextTerm) {
+          state.context = '';
+          state.contextTerm = '';
+        }
         clearBtn.hidden = val.length === 0;
         clearTimeout(state.debounceTimer);
         state.debounceTimer = setTimeout(() => {
@@ -1332,6 +1419,7 @@
         if (!btn) return;
         const nextCat = btn.dataset.cat || 'all';
         state.category = nextCat === state.category && nextCat !== 'all' ? 'all' : nextCat;
+        state.categoryExplicit = true;
         updateCategoryPills();
         const visible = searchInput.value.trim();
         if (visible) {
@@ -1457,10 +1545,16 @@
       observer.observe(sentinel);
 
       // Android WebView hooks
-      window.medoraSetQuery = (term, category, embedded) => {
+      window.medoraSetQuery = (term, category, embedded, context) => {
         document.body.classList.toggle('is-embedded', Boolean(embedded));
         const nextTerm = (term || '').trim();
         state.category = CATEGORY_SUFFIXES[category] !== undefined ? category : 'all';
+        // A category passed by the reader is a hint, not a user choice:
+        // leave it non-explicit so the backend can infer the modality the
+        // PDF sentence is actually describing.
+        state.categoryExplicit = false;
+        state.context = (context || '').slice(0, 1200);
+        state.contextTerm = nextTerm;
         updateCategoryPills();
         searchInput.value = nextTerm;
         clearBtn.hidden = nextTerm.length === 0;

@@ -15,12 +15,21 @@ import java.net.InetAddress
 import java.net.URI
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Native Android Kotlin backend replacing server.js for the Images-Only Search WebView.
+ * Native Android Kotlin backend for Medora's medical image search WebView.
  * Serves /api/config, /api/search, and /api/proxy in-process with OkHttp, 5-minute TTL
- * LRU caching, desktop Bing/Openverse/Serper/CSE/SerpApi adapters, and SSRF protection.
+ * LRU caching, and SSRF protection.
+ *
+ * Every search is medical-only (see [MedicalImageRelevance]): the selected
+ * term is expanded with a modality (anatomy/endoscopy/radiology/histology/
+ * surgery), abbreviation/synonym and PDF-context region, then results from
+ * the direct web search (Bing, or Google via a user key) are merged with the
+ * inherently-medical NIH Open-i and Wikimedia Commons sources, filtered and
+ * ranked. A bare term is never sent to a general image engine.
  */
 object ImageSearchBackend {
 
@@ -31,19 +40,6 @@ object ImageSearchBackend {
 
     internal const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-
-    private val CATEGORY_SUFFIXES: Map<String, String> = mapOf(
-        "all" to "",
-        "anatomy" to "anatomy",
-        "ct" to "CT scan",
-        "mri" to "MRI",
-        "endoscopy" to "endoscopy",
-        "histology" to "histology",
-        "surgical" to "surgery",
-        "cadaveric" to "cadaver dissection",
-        "xray" to "X-ray",
-        "ultrasound" to "ultrasound"
-    )
 
     data class ApiResponse(
         val statusCode: Int,
@@ -61,7 +57,8 @@ object ImageSearchBackend {
         val width: Int,
         val height: Int,
         val alt: String,
-        val source: String
+        val source: String,
+        val sourceName: String = ""
     )
 
     internal data class Credentials(
@@ -90,6 +87,16 @@ object ImageSearchBackend {
             .build()
     }
 
+    private val medicalSourceClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(6, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
     private val proxyClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(UPSTREAM_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -100,14 +107,13 @@ object ImageSearchBackend {
             .build()
     }
 
-    fun buildEffectiveQuery(visibleQuery: String, categoryKey: String): String {
-        val clean = visibleQuery.trim()
-        if (clean.isEmpty()) return ""
-        val suffix = CATEGORY_SUFFIXES[categoryKey.lowercase()].orEmpty()
-        if (suffix.isEmpty()) return clean
-        val pattern = Regex("""\b${Regex.escape(suffix)}\b""", RegexOption.IGNORE_CASE)
-        return if (pattern.containsMatchIn(clean)) clean else "$clean $suffix"
-    }
+    /**
+     * First outgoing medical query for a visible term/category. Kept for the
+     * external Google Images link and tests; the backend itself runs the
+     * full query set from [MedicalImageRelevance.buildWebQueries].
+     */
+    fun buildEffectiveQuery(visibleQuery: String, categoryKey: String): String =
+        MedicalImageRelevance.buildWebQueries(visibleQuery, categoryKey).firstOrNull().orEmpty()
 
     fun configResponse(): ApiResponse {
         val payload = mapOf(
@@ -116,7 +122,10 @@ object ImageSearchBackend {
                 "googleCse" to false,
                 "serpapi" to false,
                 "bing" to true,
-                "openverse" to true
+                "openverse" to true,
+                "openi" to true,
+                "wikimedia" to true,
+                "medical" to true
             )
         )
         return jsonResponse(200, "OK", payload)
@@ -126,7 +135,9 @@ object ImageSearchBackend {
         rawQuery: String?,
         rawPage: String?,
         rawProvider: String?,
-        requestHeaders: Map<String, String>
+        requestHeaders: Map<String, String>,
+        rawCategory: String? = null,
+        rawContext: String? = null
     ): ApiResponse {
         val query = rawQuery.orEmpty().trim()
         if (query.isEmpty()) {
@@ -138,10 +149,23 @@ object ImageSearchBackend {
 
         val page = rawPage?.toIntOrNull()?.takeIf { it >= 1 }?.coerceAtMost(20) ?: 1
         val requestedProvider = rawProvider.orEmpty().trim().lowercase().ifEmpty { "auto" }
+        // The PDF excerpt is only read locally to infer modality/region;
+        // it is never forwarded to an image provider.
+        val context = rawContext.orEmpty().take(1200)
+        val hints = MedicalImageRelevance.contextHints(query, context)
+        // No category parameter = let the PDF context choose the modality;
+        // an explicit "all" from the category strip is respected as-is.
+        val category = if (rawCategory.isNullOrBlank()) {
+            hints.category ?: "all"
+        } else {
+            MedicalImageRelevance.normalizeCategory(rawCategory)
+        }
         val creds = extractCredentials(requestHeaders)
         val resolvedProvider = resolveProvider(requestedProvider, creds)
 
-        val cacheKey = "$resolvedProvider:${makeCredFingerprint(resolvedProvider, creds)}:${query.lowercase()}:$page"
+        val hintKey = "$category:${hints.regions.joinToString(",")}"
+        val cacheKey = "$resolvedProvider:${makeCredFingerprint(resolvedProvider, creds)}:" +
+            "${query.lowercase()}:$hintKey:$page"
         getCached(cacheKey)?.let { cachedBytes ->
             return ApiResponse(
                 statusCode = 200,
@@ -154,27 +178,20 @@ object ImageSearchBackend {
         }
 
         return try {
-            var usedProvider = resolvedProvider
-            var images = try {
-                runProvider(resolvedProvider, query, page, creds)
-            } catch (primaryErr: Exception) {
-                if (requestedProvider == "auto" && resolvedProvider == "bing") {
-                    usedProvider = "openverse"
-                    searchOpenverse(query, page)
-                } else {
-                    throw primaryErr
-                }
-            }
-
-            if (requestedProvider == "auto" && usedProvider == "bing" && images.isEmpty() && page == 1) {
-                usedProvider = "openverse"
-                images = searchOpenverse(query, page)
-            }
-
+            val (usedProvider, images) = searchMedical(
+                term = query,
+                category = category,
+                context = context,
+                page = page,
+                requestedProvider = requestedProvider,
+                resolvedProvider = resolvedProvider,
+                creds = creds
+            )
             val payload = linkedMapOf<String, Any>(
                 "query" to query,
                 "page" to page,
                 "provider" to usedProvider,
+                "category" to category,
                 "hasMore" to (images.isNotEmpty() && page < 20),
                 "images" to images
             )
@@ -190,6 +207,110 @@ object ImageSearchBackend {
                 mapOf("error" to (err.message ?: "Image search failed"))
             )
         }
+    }
+
+    /**
+     * Auto mode merges the direct web search with NIH Open-i (human
+     * biomedical figures from PMC) and Wikimedia Commons, then filters and
+     * ranks everything as one medical result set. An explicitly chosen
+     * provider still gets the medical query expansion and filtering.
+     */
+    private fun searchMedical(
+        term: String,
+        category: String,
+        context: String,
+        page: Int,
+        requestedProvider: String,
+        resolvedProvider: String,
+        creds: Credentials
+    ): Pair<String, List<ImageResult>> {
+        val webQueries = MedicalImageRelevance.buildWebQueries(term, category, context)
+        val sourceQuery = MedicalImageRelevance.buildSourceQuery(term, category, context)
+
+        if (requestedProvider != "auto") {
+            when {
+                resolvedProvider == "serper" && creds.serperKey.isEmpty() ->
+                    throw IllegalStateException("Serper API key is missing.")
+                resolvedProvider == "google-cse" &&
+                    (creds.googleKey.isEmpty() || creds.googleCx.isEmpty()) ->
+                    throw IllegalStateException(
+                        "Google Custom Search API key and CX ID are required."
+                    )
+                resolvedProvider == "serpapi" && creds.serpapiKey.isEmpty() ->
+                    throw IllegalStateException("SerpApi key is missing.")
+            }
+            val raw = mutableListOf<ImageResult>()
+            val queries = if (resolvedProvider == "openverse") {
+                listOf(sourceQuery)
+            } else {
+                webQueries.take(2)
+            }
+            for (q in queries) {
+                raw += runCatching { runProvider(resolvedProvider, q, page, creds) }
+                    .getOrDefault(emptyList())
+                val filtered = MedicalImageRelevance.filterAndRank(
+                    deduplicateImages(raw), term, category, context
+                )
+                if (filtered.size >= 12) return resolvedProvider to filtered
+            }
+            return resolvedProvider to MedicalImageRelevance.filterAndRank(
+                deduplicateImages(raw), term, category, context
+            )
+        }
+
+        // Auto: web engine (Google if the user configured a key, else Bing)
+        // in parallel with the two medical sources.
+        val webProvider = resolvedProvider
+        val tasks = mutableListOf<Callable<List<ImageResult>>>()
+        webQueries.take(2).forEach { q ->
+            tasks += Callable {
+                runCatching { runProvider(webProvider, q, page, creds) }
+                    .getOrDefault(emptyList())
+            }
+        }
+        tasks += Callable {
+            runCatching { searchOpenI(sourceQuery, page) }.getOrDefault(emptyList())
+        }
+        tasks += Callable {
+            runCatching { searchWikimedia(sourceQuery, page) }.getOrDefault(emptyList())
+        }
+
+        val pool = Executors.newFixedThreadPool(tasks.size)
+        val raw = try {
+            pool.invokeAll(tasks, UPSTREAM_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .flatMap { future ->
+                    runCatching { if (future.isCancelled) emptyList() else future.get() }
+                        .getOrDefault(emptyList<ImageResult>())
+                }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        var filtered = MedicalImageRelevance.filterAndRank(
+            deduplicateImages(raw), term, category, context
+        )
+        if (filtered.size < 6 && webQueries.size > 2) {
+            // Broaden once with the remaining modality/synonym phrasing
+            // rather than showing unrelated pictures.
+            val extra = webQueries.drop(2).flatMap { q ->
+                runCatching { runProvider(webProvider, q, page, creds) }
+                    .getOrDefault(emptyList())
+            }
+            filtered = MedicalImageRelevance.filterAndRank(
+                deduplicateImages(raw + extra), term, category, context
+            )
+        }
+        if (filtered.isEmpty() && raw.isEmpty()) {
+            // Every source unreachable/empty: one Openverse attempt with the
+            // medical source query, still filtered the same way.
+            val fallback = runCatching { searchOpenverse(sourceQuery, page) }
+                .getOrDefault(emptyList())
+            filtered = MedicalImageRelevance.filterAndRank(
+                fallback, term, category, context
+            )
+            if (filtered.isNotEmpty()) return "openverse" to filtered
+        }
+        return "medical" to filtered
     }
 
     fun proxyImage(targetUrl: String?, download: Boolean): ApiResponse {
@@ -518,6 +639,158 @@ object ImageSearchBackend {
         return deduplicateImages(out)
     }
 
+    // ------------------------------------------------- medical-only sources
+
+    /** NIH/NLM Open-i: human biomedical figures (endoscopy, CT, MRI, histology, surgery) from PMC. */
+    private fun searchOpenI(query: String, page: Int): List<ImageResult> {
+        val count = 24
+        val start = (page - 1) * count + 1
+        val url = "https://openi.nlm.nih.gov/api/search?query=${encode(query)}" +
+            "&m=$start&n=${start + count - 1}&coll=pmc"
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        medicalSourceClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) throw IllegalStateException("NIH Open-i error (${res.code})")
+            return parseOpenIJson(res.body?.string().orEmpty(), query)
+        }
+    }
+
+    internal fun parseOpenIJson(json: String, query: String): List<ImageResult> {
+        val root = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+            ?: return emptyList()
+        val list = root.getAsJsonArray("list") ?: return emptyList()
+        val animalMesh = setOf(
+            "animals", "rats", "mice", "dogs", "cats", "swine", "rabbits",
+            "horses", "cattle", "sheep", "zebrafish", "guinea pigs", "hamsters",
+            "chickens", "frogs", "monkeys", "macaca", "chinchilla", "gerbils"
+        )
+        val out = mutableListOf<ImageResult>()
+        list.forEachIndexed { idx, el ->
+            val item = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEachIndexed
+            val mesh = item.get("MeSH")?.takeIf { it.isJsonObject }?.asJsonObject
+            val meshTags = listOf("major", "minor").flatMap { key ->
+                mesh?.getAsJsonArray(key)?.mapNotNull {
+                    it.takeIf { v -> v.isJsonPrimitive }?.asString
+                }.orEmpty()
+            }
+            val meshLower = meshTags.map { it.lowercase() }
+            val hasHumans = meshLower.any { it.contains("human") }
+            val hasAnimals = meshLower.any { tag -> animalMesh.any { tag.contains(it) } }
+            if (hasAnimals && !hasHumans) return@forEachIndexed
+
+            val imageObj = item.get("image")?.takeIf { it.isJsonObject }?.asJsonObject
+            val caption = stripHtml(imageObj?.str("caption").orEmpty())
+            val title = stripHtml(item.str("title"))
+            val alt = caption.ifBlank { title }.ifBlank { query }
+            val pmcid = Regex("PMC\\d+").find(
+                item.str("getArticleFigures") + " " + item.str("imgLarge")
+            )?.value
+            val source = if (pmcid != null) {
+                "https://pmc.ncbi.nlm.nih.gov/articles/$pmcid/"
+            } else {
+                resolveOpenIUrl(item.str("detailedQueryURL"))
+            }
+            val normalized = normalizeImageItem(
+                thumbRaw = resolveOpenIUrl(
+                    item.str("imgThumbLarge").ifBlank { item.str("imgGrid150") }
+                ),
+                fullRaw = resolveOpenIUrl(item.str("imgLarge")),
+                widthRaw = 640,
+                heightRaw = 480,
+                altRaw = alt,
+                sourceRaw = source,
+                idRaw = null,
+                fallbackAlt = query,
+                index = idx,
+                sourceNameRaw = "NIH Open-i"
+            )
+            if (normalized != null) out += normalized
+        }
+        return deduplicateImages(out)
+    }
+
+    private fun resolveOpenIUrl(pathOrUrl: String): String {
+        if (pathOrUrl.isBlank()) return ""
+        return runCatching {
+            URI("https://openi.nlm.nih.gov").resolve(pathOrUrl).toString()
+        }.getOrDefault("")
+    }
+
+    /** Wikimedia Commons: openly licensed anatomy / radiology / histology media. */
+    private fun searchWikimedia(query: String, page: Int): List<ImageResult> {
+        val limit = 24
+        val offset = (page - 1) * limit
+        val url = "https://commons.wikimedia.org/w/api.php?action=query" +
+            "&generator=search&gsrnamespace=6" +
+            "&gsrsearch=${encode("$query filetype:bitmap")}&gsrlimit=$limit&gsroffset=$offset" +
+            "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=720&format=json"
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Medora/1.0 (personal medical PDF reader)")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        medicalSourceClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) throw IllegalStateException("Wikimedia Commons error (${res.code})")
+            return parseWikimediaJson(res.body?.string().orEmpty(), query)
+        }
+    }
+
+    internal fun parseWikimediaJson(json: String, query: String): List<ImageResult> {
+        val root = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+            ?: return emptyList()
+        val pages = root.get("query")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.get("pages")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return emptyList()
+        val displayMime = setOf(
+            "image/jpeg", "image/png", "image/gif", "image/webp",
+            "image/svg+xml", "image/avif"
+        )
+        val out = mutableListOf<ImageResult>()
+        var idx = 0
+        for ((pageId, el) in pages.entrySet()) {
+            val pageObj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val info = pageObj.getAsJsonArray("imageinfo")
+                ?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            if (info.str("mime").lowercase() !in displayMime) continue
+            val ext = info.get("extmetadata")?.takeIf { it.isJsonObject }?.asJsonObject
+            fun meta(key: String): String = stripHtml(
+                ext?.get(key)?.takeIf { it.isJsonObject }?.asJsonObject?.str("value").orEmpty()
+            )
+            val fileTitle = pageObj.str("title").removePrefix("File:")
+                .substringBeforeLast('.').replace('_', ' ')
+            val alt = listOf(meta("ObjectName"), fileTitle, meta("ImageDescription"))
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(". ")
+                .ifBlank { query }
+            val normalized = normalizeImageItem(
+                thumbRaw = info.str("thumburl").ifBlank { info.str("url") },
+                fullRaw = info.str("url"),
+                widthRaw = info.intOrZero("width"),
+                heightRaw = info.intOrZero("height"),
+                altRaw = alt,
+                sourceRaw = info.str("descriptionurl")
+                    .ifBlank { "https://commons.wikimedia.org/?curid=$pageId" },
+                idRaw = "commons_$pageId",
+                fallbackAlt = query,
+                index = idx++,
+                sourceNameRaw = "Wikimedia Commons"
+            )
+            if (normalized != null) out += normalized
+        }
+        return deduplicateImages(out)
+    }
+
+    internal fun stripHtml(text: String): String =
+        decodeHtmlEntities(text.replace(Regex("<[^>]+>"), " "))
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
     internal fun decodeHtmlEntities(str: String): String {
         if (str.isEmpty()) return ""
         return str
@@ -544,7 +817,8 @@ object ImageSearchBackend {
         sourceRaw: String,
         idRaw: String?,
         fallbackAlt: String,
-        index: Int
+        index: Int,
+        sourceNameRaw: String = ""
     ): ImageResult? {
         val thumb = when {
             isValidHttpUrl(thumbRaw) -> thumbRaw.trim()
@@ -557,7 +831,13 @@ object ImageSearchBackend {
         val alt = altRaw.trim().ifEmpty { fallbackAlt }
         val source = if (isValidHttpUrl(sourceRaw)) sourceRaw.trim() else ""
         val id = idRaw?.takeIf { it.isNotBlank() } ?: "${sha1Hex(full).take(12)}-$index"
-        return ImageResult(id = id, thumb = thumb, full = full, width = width, height = height, alt = alt, source = source)
+        val sourceName = sourceNameRaw.trim().ifBlank {
+            MedicalImageRelevance.hostOf(source).ifBlank { MedicalImageRelevance.hostOf(full) }
+        }
+        return ImageResult(
+            id = id, thumb = thumb, full = full, width = width, height = height,
+            alt = alt, source = source, sourceName = sourceName
+        )
     }
 
     private fun deduplicateImages(items: List<ImageResult>): List<ImageResult> {

@@ -12,8 +12,8 @@ An Android PDF medical study reader combining smooth hardware-backed 3D page-cur
 - **Integrated Medical Lookup (`MedicalLookupPanelController`):**
   - Phone expandable modal bottom sheet & Tablet 380dp split-screen panel.
   - Triggers from text selection (`Lookup`, `Images`, `Research`) or the top **Manual Lookup** search button (supports scanned PDFs).
-  - **7 Free Official Knowledge & Literature APIs:** Wikipedia REST v1, NIH/NLM Open-i (PMC human medical figures), Wikimedia Commons, Openverse, Europe PMC (with CC-licensed OA figure extraction), PubMed E-utilities (3 req/s rate limit), and EMBL-EBI OLS4 (`Uberon`/`FMA`) + NCBI `MeSH`.
-  - **Smart Query Pipeline:** PDF hyphen/ligature normalization, bidirectional Latin/English synonym expansion, multi-candidate abbreviation disambiguation (`TM`, `CT`, `OM`, `CSF`, etc.), animal/non-human filtering (`HumanMedicalFilter`), deduplication, and relevance ranking.
+  - **Medora AI:** structured term explanation (definition, relations, appearance on endoscopy/imaging/histology, clinical importance, do-not-confuse) from the user's own gateway, optionally using the PDF sentence around the term.
+  - **Medical-only Image Search:** the selected term is expanded with a medical modality (anatomy/endoscopy/CT/MRI/histology/surgery/cadaveric/X-ray/ultrasound), abbreviation/synonym expansion (`TM` = tympanic membrane, `OMC`, `CRS`, ...), and the region/modality inferred locally from the PDF context, then searched across NIH/NLM Open-i (PMC human figures), Wikimedia Commons, and the direct web engine (Bing, or Google via a user Serper/CSE/SerpApi key). Results are filtered (commerce/stock/social/non-human dropped) and ranked by term match, medical signals, and source trust, with the source shown on every tile.
   - **Fullscreen Image Viewer (`MedicalImageViewerActivity`):** Pinch/double-tap zoom, pan, 90° rotation, swipe gallery, full license/author attribution, local save/share.
   - **Offline Study History (`MedicalHistoryActivity`):** SQLite cache (`medora_lookup.db`), search history, saved terms/images/articles, Markdown citation export.
 

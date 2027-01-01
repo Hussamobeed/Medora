@@ -9,13 +9,17 @@ import org.junit.Test
 class ImageSearchBackendTest {
 
     @Test
-    fun buildsHiddenCategoryQueryWithoutDuplicatingExistingModalityWord() {
-        assertEquals("tympanic membrane", ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "all"))
-        assertEquals("tympanic membrane anatomy", ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "anatomy"))
-        assertEquals("tympanic membrane CT scan", ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "ct"))
-        assertEquals("tympanic membrane MRI", ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "mri"))
-        assertEquals("tympanic membrane endoscopy", ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "endoscopy"))
-        assertEquals("brain MRI", ImageSearchBackend.buildEffectiveQuery("brain MRI", "mri"))
+    fun buildsMedicalCategoryQueryNeverTheBareTerm() {
+        // Even "All" carries a medical modality, so ambiguous terms do not
+        // fall back to general web pictures.
+        val all = ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "all")
+        assertTrue(all.contains("\"tympanic membrane\""))
+        assertTrue(all.contains("anatomy"))
+        assertTrue(ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "anatomy").contains("anatomy"))
+        assertTrue(ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "ct").contains("CT"))
+        assertTrue(ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "mri").contains("MRI"))
+        assertTrue(ImageSearchBackend.buildEffectiveQuery("tympanic membrane", "endoscopy").contains("endoscop"))
+        assertEquals("", ImageSearchBackend.buildEffectiveQuery("  ", "all"))
     }
 
     @Test
@@ -26,6 +30,9 @@ class ImageSearchBackendTest {
         val providers = cfgJson.getAsJsonObject("providers")
         assertTrue(providers.get("bing").asBoolean)
         assertTrue(providers.get("openverse").asBoolean)
+        assertTrue(providers.get("openi").asBoolean)
+        assertTrue(providers.get("wikimedia").asBoolean)
+        assertTrue(providers.get("medical").asBoolean)
         assertFalse(providers.get("serper").asBoolean)
 
         val empty = ImageSearchBackend.search("", "1", "auto", emptyMap())

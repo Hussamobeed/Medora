@@ -143,7 +143,7 @@ class MedicalLookupPanelController private constructor(
 
         if (state.normalizedQuery.isNotBlank() && state.lookupId != lastDispatchedLookupId) {
             lastDispatchedLookupId = state.lookupId
-            imageSearchHost.setQuery(state.normalizedQuery)
+            imageSearchHost.setQuery(state.normalizedQuery, context = state.pdfContext)
         }
 
         val res = state.result

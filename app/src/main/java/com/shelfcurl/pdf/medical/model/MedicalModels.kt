@@ -91,6 +91,7 @@ data class MedicalLookupUiState(
     val activeTab: MedicalLookupTab = MedicalLookupTab.OVERVIEW,
     val rawQuery: String = "",
     val normalizedQuery: String = "",
+    val pdfContext: String = "",
     val result: MedicalLookupResult? = null,
     val isTermSaved: Boolean = false,
     val errorMessage: String? = null,

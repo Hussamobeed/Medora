@@ -55,7 +55,7 @@ class ImageSearchWebViewHost(
         .build()
 
     private var pageReady = false
-    private var pendingQuery: Pair<String, String>? = null
+    private var pendingQuery: Triple<String, String, String>? = null
 
     init {
         webView.setBackgroundColor(Color.parseColor("#0b0c0e"))
@@ -87,7 +87,9 @@ class ImageSearchWebViewHost(
                             rawQuery = url.getQueryParameter("q"),
                             rawPage = url.getQueryParameter("page"),
                             rawProvider = url.getQueryParameter("provider"),
-                            requestHeaders = request.requestHeaders ?: emptyMap()
+                            requestHeaders = request.requestHeaders ?: emptyMap(),
+                            rawCategory = url.getQueryParameter("cat"),
+                            rawContext = url.getQueryParameter("ctx")
                         )
                         toWebResourceResponse(apiResp)
                     }
@@ -117,23 +119,23 @@ class ImageSearchWebViewHost(
                 if (embeddedMode) {
                     webView.evaluateJavascript("window.medoraSetEmbedded && window.medoraSetEmbedded(true);", null)
                 }
-                pendingQuery?.let { (term, cat) ->
+                pendingQuery?.let { (term, cat, ctx) ->
                     pendingQuery = null
-                    dispatchSetQuery(term, cat)
+                    dispatchSetQuery(term, cat, ctx)
                 }
             }
         }
         webView.loadUrl(ENTRY_URL)
     }
 
-    fun setQuery(term: String, category: String = "all") {
+    fun setQuery(term: String, category: String = "all", context: String = "") {
         val clean = term.trim()
         if (clean.isEmpty()) return
         if (!pageReady) {
-            pendingQuery = clean to category
+            pendingQuery = Triple(clean, category, context)
             return
         }
-        dispatchSetQuery(clean, category)
+        dispatchSetQuery(clean, category, context)
     }
 
     fun handleBackPress(onUnhandled: () -> Unit) {
@@ -155,9 +157,10 @@ class ImageSearchWebViewHost(
         webView.destroy()
     }
 
-    private fun dispatchSetQuery(term: String, category: String) {
+    private fun dispatchSetQuery(term: String, category: String, context: String) {
         val js = "window.medoraSetQuery && window.medoraSetQuery(" +
-            "${gson.toJson(term)}, ${gson.toJson(category)}, $embeddedMode);"
+            "${gson.toJson(term)}, ${gson.toJson(category)}, $embeddedMode, " +
+            "${gson.toJson(context.take(1200))});"
         webView.evaluateJavascript(js, null)
     }
 

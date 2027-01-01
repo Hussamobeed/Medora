@@ -27,6 +27,9 @@ class MedoraAiAndFormatterTest {
         assertEquals(3, messages.size())
         val systemPrompt = messages[0].asJsonObject.get("content").asString
         assertTrue(systemPrompt.contains("do not use Markdown asterisks", ignoreCase = true))
+        assertTrue(systemPrompt.contains("What it looks like"))
+        assertTrue(systemPrompt.contains("endoscopy"))
+        assertTrue(systemPrompt.contains("Do not confuse with"))
         assertEquals("tympanic membrane", messages[2].asJsonObject.get("content").asString)
     }
 
